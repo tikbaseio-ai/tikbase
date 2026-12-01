@@ -9,6 +9,8 @@ import { creatorProfilePath } from '@/components/CreatorSearch';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { ScriptButton } from '@/components/ScriptPanel';
 import { ProductSalesChart } from '@/components/ProductSalesChart';
+import { Thumb } from '@/components/Thumb';
+import { UpgradeCard } from '@/components/UpgradeCard';
 import {
   ArrowLeft, ExternalLink, Lock, PackageSearch, AlertCircle, Play,
   Video, Users, Eye, Percent, BadgeDollarSign,
@@ -109,8 +111,8 @@ function StatCard({ label, value, icon, muted, hint }: {
   label: string; value: string; icon: React.ReactNode; muted?: boolean; hint?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-5 py-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground mb-1.5">
+    <div className="rounded-xl border border-border bg-card px-5 py-4">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1.5">
         {icon}<span>{label}</span>{hint}
       </div>
       <div className={`font-mono text-lg font-semibold ${muted ? 'text-muted-foreground' : 'text-foreground'}`}>
@@ -160,10 +162,10 @@ export default function ProductDetailPage() {
     <div className="p-5 md:p-8 max-w-[1400px] mx-auto">
       <Link
         href="/dashboard/products"
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mb-4"
+        className="inline-flex items-center gap-1.5 h-11 -ml-1 pr-3 text-sm text-muted-foreground hover:text-foreground transition-colors mb-1"
         data-testid="product-detail-back"
       >
-        <ArrowLeft size={13} /> Top Products
+        <ArrowLeft size={15} /> Top Products
       </Link>
 
       {loading && <LoadingBar loading={loading} />}
@@ -190,22 +192,23 @@ export default function ProductDetailPage() {
 
       {!loading && !error && !notFound && data && p && (
         <>
-          {/* Identity */}
-          <div className="flex flex-col sm:flex-row items-start gap-5 mb-8">
-            <img
+          {/* Identity. On a phone the product shot is the page's hero: full width,
+              square, above the title. From md it sits beside the text. */}
+          <div className="flex flex-col md:flex-row items-start gap-5 md:gap-8 mb-10">
+            <Thumb
               src={p.image_url}
-              alt=""
-              className="h-32 w-32 md:h-44 md:w-44 rounded-xl object-cover bg-secondary flex-shrink-0 border border-border"
-              data-testid="product-detail-image"
+              ratio="square"
+              priority
+              className="w-full max-w-[560px] md:w-56 lg:w-64 flex-shrink-0 rounded-2xl"
             />
-            <div className="min-w-0 flex-1">
-              <h1 className="text-xl md:text-2xl font-semibold text-foreground leading-snug tracking-tight">{p.title}</h1>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-muted-foreground">
+            <div className="min-w-0 flex-1 w-full">
+              <h1 className="text-xl md:text-2xl font-semibold text-foreground leading-snug tracking-tight" data-testid="product-detail-title">{p.title}</h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm text-muted-foreground">
                 {p.seller_name && (
                   p.seller_id ? (
                     <Link
                       href={brandProfilePath(p.seller_id)}
-                      className="text-foreground hover:text-primary transition-colors"
+                      className="inline-flex items-center min-h-11 md:min-h-0 text-foreground hover:text-primary transition-colors"
                       data-testid="product-detail-brand-link"
                     >
                       {p.seller_name}
@@ -214,29 +217,14 @@ export default function ProductDetailPage() {
                     <span className="text-foreground">{p.seller_name}</span>
                   )
                 )}
-                {p.niche_label && (
-                  <span className="px-1.5 py-0.5 rounded border border-border text-[10px] uppercase tracking-wide">
-                    {p.niche_label}
-                  </span>
-                )}
-                {p.product_url && (
-                  <a
-                    href={isPaid ? p.product_url : undefined}
-                    onClick={e => { if (!isPaid) { e.preventDefault(); showPaywall('product_detail'); } }}
-                    target="_blank" rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-primary hover:underline cursor-pointer"
-                  >
-                    <ExternalLink size={10} /> View on TikTok Shop
-                  </a>
-                )}
+                {p.niche_label && <span className="text-xs">{p.niche_label}</span>}
               </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-muted-foreground">
-                <span>
-                  Price{' '}
-                  <span className="font-mono text-foreground">
-                    {p.sale_price != null && p.sale_price > 0 ? `$${p.sale_price.toFixed(2)}` : '—'}
-                  </span>
-                </span>
+
+              {/* Price is the headline figure; the rest is supporting meta. */}
+              <div className="mt-4 font-mono text-3xl font-semibold text-foreground leading-none">
+                {p.sale_price != null && p.sale_price > 0 ? `$${p.sale_price.toFixed(2)}` : '—'}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3 text-xs text-muted-foreground">
                 <span>
                   Total sold <span className="font-mono text-foreground">{p.sold_count > 0 ? compact(p.sold_count) : '—'}</span>
                 </span>
@@ -249,18 +237,30 @@ export default function ProductDetailPage() {
                   <span>Rating <span className="font-mono text-foreground">{p.rating.toFixed(1)}</span></span>
                 )}
               </div>
+
+              {p.product_url && (
+                <a
+                  href={isPaid ? p.product_url : undefined}
+                  onClick={e => { if (!isPaid) { e.preventDefault(); showPaywall('product_detail'); } }}
+                  target="_blank" rel="noopener noreferrer"
+                  className="mt-5 inline-flex items-center justify-center gap-2 h-11 px-5 w-full sm:w-auto rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors cursor-pointer no-underline"
+                  data-testid="product-detail-shop-link"
+                >
+                  <ExternalLink size={15} /> View on TikTok Shop
+                </a>
+              )}
             </div>
           </div>
 
           {/* 30-day stats */}
-          <div className="flex items-center gap-2 mb-2">
-            <h2 className="text-sm font-semibold text-foreground">Last 30 days</h2>
+          <div className="flex items-center gap-2 mb-3">
+            <h2 className="text-base font-semibold text-foreground">Last 30 days</h2>
             <InfoTip size={12}>
               Computed live from this product's videos. A video counts toward a window by its
               post date; views are lifetime counts on videos posted in that window.
             </InfoTip>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4 mb-10 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
             <StatCard label="Videos" icon={<Video size={11} />} value={(w30?.videos ?? 0).toLocaleString()} />
             <StatCard label="Creators" icon={<Users size={11} />} value={(w30?.creators ?? 0).toLocaleString()} />
             <StatCard label="Views" icon={<Eye size={11} />} value={formatViews(w30?.views ?? 0)} />
@@ -295,9 +295,9 @@ export default function ProductDetailPage() {
           {/* Who is promoting it. null = could not be read, so the block is
               hidden rather than claiming nobody is. */}
           {data.creators && (
-            <div className="mb-8" data-testid="product-creators">
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <h2 className="text-sm font-semibold text-foreground">Top creators</h2>
+            <div className="mb-10" data-testid="product-creators">
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <h2 className="text-base font-semibold text-foreground">Top creators</h2>
                 <span className="text-xs text-muted-foreground font-mono">
                   {data.creators.length.toLocaleString()} of {data.creatorsTotal.toLocaleString()} shown, by views driven
                 </span>
@@ -307,7 +307,35 @@ export default function ProductDetailPage() {
                   No creators with an identified profile have posted about this product yet.
                 </div>
               ) : (
-                <div className="rounded-lg border border-border bg-card overflow-x-auto">
+                <>
+                  <div className="md:hidden rounded-xl border border-border bg-card divide-y divide-border">
+                    {data.creators.map(c => (
+                      <Link
+                        key={c.creator_key}
+                        href={creatorProfilePath(c.creator_key)}
+                        className="flex items-center gap-3 px-4 py-3 min-h-16 no-underline"
+                        data-testid="product-creator-card"
+                      >
+                        <img src={c.avatar_url} alt="" loading="lazy" className="h-11 w-11 rounded-full object-cover bg-secondary flex-shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-foreground truncate">{c.author_name || c.creator_key}</p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                            {c.videos.toLocaleString()} video{c.videos === 1 ? '' : 's'}
+                            {c.commissioned_videos != null && ` \u00b7 ${c.commissioned_videos.toLocaleString()} affiliate`}
+                          </p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          {c.views != null ? (
+                            <p className="font-mono text-sm font-semibold text-foreground">{formatViews(c.views)}</p>
+                          ) : (
+                            <Lock size={13} className="inline text-muted-foreground" aria-label="Pro" />
+                          )}
+                          <p className="text-[11px] text-muted-foreground">views</p>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                <div className="hidden md:block rounded-xl border border-border bg-card overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-border text-[11px] text-muted-foreground">
@@ -328,17 +356,18 @@ export default function ProductDetailPage() {
                             </Link>
                           </td>
                           <td className="py-3.5 px-4 text-right font-mono text-xs">{c.videos.toLocaleString()}</td>
-                          <td className="py-3.5 px-4 text-right font-mono text-xs">{c.views != null ? formatViews(c.views) : <Lock size={11} className="inline text-zinc-600" />}</td>
-                          <td className="py-3.5 px-4 text-right font-mono text-xs">{c.commissioned_videos != null ? c.commissioned_videos.toLocaleString() : <Lock size={11} className="inline text-zinc-600" />}</td>
-                          <td className="hidden sm:table-cell py-3.5 px-4 text-right font-mono text-xs text-muted-foreground">{c.last_posted_at !== undefined ? (daysAgo(c.last_posted_at) || '—') : <Lock size={11} className="inline text-zinc-600" />}</td>
+                          <td className="py-3.5 px-4 text-right font-mono text-xs">{c.views != null ? formatViews(c.views) : <Lock size={12} className="inline text-muted-foreground" aria-label="Pro" />}</td>
+                          <td className="py-3.5 px-4 text-right font-mono text-xs">{c.commissioned_videos != null ? c.commissioned_videos.toLocaleString() : <Lock size={12} className="inline text-muted-foreground" aria-label="Pro" />}</td>
+                          <td className="hidden sm:table-cell py-3.5 px-4 text-right font-mono text-xs text-muted-foreground">{c.last_posted_at !== undefined ? (daysAgo(c.last_posted_at) || '—') : <Lock size={12} className="inline text-muted-foreground" aria-label="Pro" />}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
               {!isPaid && data.creatorsTotal > data.creators.length && (
-                <button onClick={() => showPaywall('product_chart')} className="mt-2 text-xs text-primary hover:underline" data-testid="upsell-product-creators">
+                <button onClick={() => showPaywall('product_chart')} className="mt-1 h-11 text-sm text-primary-bright hover:underline" data-testid="upsell-product-creators">
                   Unlock all {data.creatorsTotal.toLocaleString()} creators with views and affiliate counts
                 </button>
               )}
@@ -347,12 +376,12 @@ export default function ProductDetailPage() {
 
           {/* THE POINT OF THE PAGE: the videos already working for this product. */}
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            <h2 className="text-sm font-semibold text-foreground">Videos driving this product</h2>
+            <h2 className="text-base font-semibold text-foreground">Videos driving this product</h2>
             <span className="text-xs text-muted-foreground font-mono">
               {data.videosTotal.toLocaleString()} total · {data.totals.creators.toLocaleString()} creators · {formatViews(data.totals.views)} views
             </span>
           </div>
-          <p className="text-xs text-muted-foreground mb-3">
+          <p className="text-xs text-muted-foreground mb-4">
             Ranked by views, highest first — the formats already working. Open one to see how it's shot.
           </p>
 
@@ -367,7 +396,7 @@ export default function ProductDetailPage() {
             </div>
           ) : (
             <div
-              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3"
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4"
               data-testid="product-detail-videos"
             >
               {data.videos.map((v, i) => {
@@ -376,65 +405,58 @@ export default function ProductDetailPage() {
                   // A div, not an anchor: the footer carries a link to the
                   // creator's profile, and an <a> inside an <a> is invalid HTML
                   // that browsers silently un-nest. The thumbnail is the link
-                  // out to TikTok; the profile link sits beside it.
+                  // out to TikTok; the creator row links to the profile.
                   <div
                     key={v.video_id || v.video_url || i}
-                    className="group relative rounded-lg border border-border bg-card hover:border-primary/40 transition-colors"
+                    className="group relative rounded-xl border border-border bg-card min-w-0"
                   >
                     <a
                       href={v.video_url || '#'}
                       target="_blank" rel="noopener noreferrer"
-                      className="block relative aspect-[9/16] bg-secondary overflow-hidden rounded-t-lg"
+                      className="block rounded-t-xl overflow-hidden"
                       data-testid="product-video-tile"
                     >
-                      {vid && (
-                        <img
-                          src={`/api/thumb?vid=${encodeURIComponent(vid)}`}
-                          alt=""
-                          loading="lazy"
-                          className="h-full w-full object-cover group-hover:opacity-80 transition-opacity"
-                        />
-                      )}
-                      <div className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-mono text-white">
-                        {formatViews(v.view_count)}
-                      </div>
-                      {v.commissioned && (
-                        <div
-                          className="absolute top-1 right-1 px-1 py-0.5 rounded bg-primary text-[9px] font-bold text-primary-foreground"
-                          title="This video carries TikTok's “Creator earns commission” label."
+                      <Thumb
+                        ratio="portrait"
+                        src={vid ? `/api/thumb?vid=${encodeURIComponent(vid)}` : null}
+                        imgClassName="group-hover:opacity-80 transition-opacity"
+                      >
+                        <div className="absolute bottom-2 left-2 px-2 py-1 rounded-md bg-black/70 text-xs font-mono text-white">
+                          {formatViews(v.view_count)}
+                        </div>
+                        {v.commissioned && (
+                          <div
+                            className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-primary text-[11px] font-bold text-primary-foreground"
+                            title="This video carries TikTok's “Creator earns commission” label."
+                          >
+                            $
+                          </div>
+                        )}
+                      </Thumb>
+                    </a>
+                    <div className="p-3">
+                      {/* The other half of "copy what's already working" is
+                          knowing who did it, so the whole row is the profile link. */}
+                      {v.creator_key ? (
+                        <Link
+                          href={creatorProfilePath(v.creator_key)}
+                          className="flex items-center gap-2 min-w-0 min-h-11 md:min-h-8 text-foreground hover:text-primary transition-colors"
                         >
-                          $
+                          {v.avatar_url && (
+                            <img src={v.avatar_url} alt="" loading="lazy"
+                              className="h-6 w-6 rounded-full object-cover bg-secondary flex-shrink-0" />
+                          )}
+                          <span className="text-xs font-medium truncate">{v.author_name || v.creator_key}</span>
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-2 min-w-0 min-h-8">
+                          <span className="text-xs font-medium text-foreground truncate">{v.author_name || 'Unknown'}</span>
                         </div>
                       )}
-                    </a>
-                    <div className="p-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {v.avatar_url && (
-                          <img src={v.avatar_url} alt="" loading="lazy"
-                            className="h-5 w-5 rounded-full object-cover bg-secondary flex-shrink-0" />
-                        )}
-                        <span className="text-[11px] text-foreground truncate">
-                          {v.author_name || v.creator_key || 'Unknown'}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between mt-1">
-                        <span className="text-[10px] text-muted-foreground font-mono">
-                          {daysAgo(v.posted_at)}
-                        </span>
-                        {/* Straight to the creator's profile — the other half of
-                            "copy what's already working" is knowing who did it. */}
-                        {v.creator_key && (
-                          <Link
-                            href={creatorProfilePath(v.creator_key)}
-                            className="text-[10px] text-muted-foreground hover:text-primary transition-colors"
-                          >
-                            profile
-                          </Link>
-                        )}
-                      </div>
-                      <div className="mt-1.5">
-                        <ScriptButton videoId={vid} videoUrl={v.video_url} />
-                      </div>
+                      <p className="text-[11px] text-muted-foreground font-mono mt-0.5 mb-2">
+                        {daysAgo(v.posted_at) || '—'}
+                      </p>
+                      <ScriptButton videoId={vid} videoUrl={v.video_url} />
                     </div>
                   </div>
                 );
@@ -445,16 +467,14 @@ export default function ProductDetailPage() {
           {/* Free tier is served three videos by the API; the upsell promises
               only what Pro can actually deliver. */}
           {!isPaid && data.videosTotal > data.videosShown && (
-            <button
-              onClick={() => showPaywall('product_videos')}
-              className="w-full mt-4 mb-4 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-colors px-6 py-5 flex items-center justify-center gap-3 cursor-pointer"
-              data-testid="upsell-product-videos"
-            >
-              <Lock size={16} className="text-primary" />
-              <span className="text-sm font-semibold text-foreground">
-                Unlock all {data.videosTotal.toLocaleString()} videos for this product — and its modeled GMV
-              </span>
-            </button>
+            <div className="mt-6 mb-4">
+              <UpgradeCard
+                testId="upsell-product-videos"
+                title={`Unlock all ${data.videosTotal.toLocaleString()} videos for this product`}
+                description="Includes the modeled GMV and the full creator list."
+                onClick={() => showPaywall('product_videos')}
+              />
+            </div>
           )}
         </>
       )}

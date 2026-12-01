@@ -21,8 +21,8 @@ export default function LandingPage() {
             <button onClick={() => scrollTo('faq')} className="text-neutral-400 hover:text-primary transition-colors duration-300 bg-transparent border-none cursor-pointer">FAQ</button>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/login" className="text-neutral-400 font-['Space_Grotesk'] text-sm hover:text-primary transition-colors duration-300 no-underline">Log in</Link>
-            <Link href="/signup" className="bg-primary text-primary-foreground px-6 py-2.5 rounded-full font-['Space_Grotesk'] text-sm font-bold hover:brightness-110 active:scale-95 transition-all no-underline inline-block">Start Free Trial</Link>
+            <Link href="/login" className="inline-flex items-center min-h-11 px-2 text-neutral-400 font-['Space_Grotesk'] text-sm hover:text-primary transition-colors duration-300 no-underline">Log in</Link>
+            <Link href="/signup" className="bg-primary text-primary-foreground px-6 h-11 inline-flex items-center rounded-full font-['Space_Grotesk'] text-sm font-bold hover:brightness-110 active:scale-95 transition-all no-underline">Start Free Trial</Link>
           </div>
         </div>
       </nav>
@@ -119,7 +119,7 @@ export default function LandingPage() {
                 <h3 className="font-['Space_Grotesk'] text-xl font-bold mb-3 text-white">Refreshed Every Night</h3>
                 <p className="text-[#adaaad] text-sm leading-relaxed">Snapshots and rankings are rebuilt once a night. The pages read that cache.</p>
               </div>
-              <div className="md:col-span-3 bg-[#19191c] rounded-lg p-8 hover:bg-[#2c2c2f] transition-colors flex items-center gap-8">
+              <div className="md:col-span-3 bg-[#19191c] rounded-lg p-8 hover:bg-[#2c2c2f] transition-colors flex flex-col md:flex-row items-start md:items-center gap-4 md:gap-8">
                 <div className="flex-shrink-0">
                   <span className="material-symbols-outlined text-primary text-4xl">category</span>
                 </div>
@@ -273,10 +273,10 @@ export default function LandingPage() {
       <footer className="bg-neutral-950">
         <div className="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto gap-6 w-full py-12 px-8">
           <div className="text-white font-black text-lg">TikBase</div>
-          <div className="flex gap-8 font-['IBM_Plex_Mono'] text-xs uppercase tracking-widest">
-            <a className="text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Terms</a>
-            <a className="text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Privacy</a>
-            <a className="text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Contact</a>
+          <div className="flex gap-6 font-['IBM_Plex_Mono'] text-xs uppercase tracking-widest">
+            <a className="inline-flex items-center min-h-11 text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Terms</a>
+            <a className="inline-flex items-center min-h-11 text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Privacy</a>
+            <a className="inline-flex items-center min-h-11 text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Contact</a>
           </div>
           <div className="font-['IBM_Plex_Mono'] text-xs uppercase tracking-widest text-neutral-500">
             2026 TikBase

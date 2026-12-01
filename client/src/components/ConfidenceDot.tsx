@@ -17,15 +17,20 @@
 export function ConfidenceDot({
   hasRealDelta,
   hasRealPrice,
+  errorBandPct,
 }: {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
+  /** Holdout error of the fitted rate behind this figure. Absent unless a real fit
+   *  produced the number; never defaulted, so an unfitted model says only "modeled". */
+  errorBandPct?: number | null;
 }) {
+  const band = !hasRealDelta && errorBandPct != null ? `, about +/-${errorBandPct}%` : '';
   const title = hasRealDelta
     ? `Measured: units sold came from a real day-over-day sales snapshot.${
         hasRealPrice ? ' Price is the listed price.' : ' Price estimated from the category median.'
       }`
-    : `Modeled: units sold estimated from video views — no usable sales snapshot for this window yet.${
+    : `Modeled${band}: units sold estimated from video views, no usable sales snapshot for this window yet.${
         hasRealPrice ? ' Price is the listed price.' : ' Price also estimated from the category median.'
       }`;
 

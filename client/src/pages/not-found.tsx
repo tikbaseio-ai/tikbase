@@ -11,7 +11,7 @@ export default function NotFound() {
         </p>
         <Link
           href="/"
-          className="inline-flex items-center h-9 px-4 rounded-md text-sm font-bold no-underline bg-primary text-primary-foreground"
+          className="inline-flex items-center h-11 md:h-9 px-4 rounded-md text-sm font-bold no-underline bg-primary text-primary-foreground"
         >
           Back to Videos
         </Link>

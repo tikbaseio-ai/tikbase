@@ -36,7 +36,7 @@ export default function SettingsPage() {
               value={name}
               onChange={e => setName(e.target.value)}
               placeholder="Your name"
-              className="w-full h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full h-11 md:h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary"
               data-testid="input-name"
             />
           </div>
@@ -49,12 +49,12 @@ export default function SettingsPage() {
               value={email}
               onChange={e => setEmail(e.target.value)}
               placeholder="your@email.com"
-              className="w-full h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full h-11 md:h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary"
               data-testid="input-email"
             />
           </div>
           <button
-            className="h-8 px-4 rounded-md text-xs font-bold transition-colors bg-primary text-primary-foreground"
+            className="h-11 md:h-8 px-4 rounded-md text-xs font-bold transition-colors bg-primary text-primary-foreground"
             data-testid="btn-save-profile"
           >
             Save Changes
@@ -73,7 +73,7 @@ export default function SettingsPage() {
             <select
               value={defaultCategory}
               onChange={e => setDefaultCategory(e.target.value)}
-              className="w-full h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+              className="w-full h-11 md:h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
               data-testid="select-default-category"
             >
               {NICHES.map(n => (
@@ -90,7 +90,7 @@ export default function SettingsPage() {
             <select
               value={defaultTimeframe}
               onChange={e => setDefaultTimeframe(e.target.value)}
-              className="w-full h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+              className="w-full h-11 md:h-9 px-3 rounded-md text-sm border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
               data-testid="select-default-timeframe"
             >
               {TIMEFRAMES.map(tf => (
@@ -115,11 +115,11 @@ export default function SettingsPage() {
             { label: 'Trending video alerts', state: notifyTrending, setter: setNotifyTrending },
             { label: 'Weekly digest email', state: notifyWeekly, setter: setNotifyWeekly },
           ].map(item => (
-            <div key={item.label} className="flex items-center justify-between">
+            <div key={item.label} className="flex items-center justify-between min-h-11">
               <span className="text-sm text-foreground">{item.label}</span>
               <button
                 onClick={() => item.setter(!item.state)}
-                className={`relative w-9 h-5 rounded-full transition-colors ${
+                className={`relative w-9 h-5 rounded-full transition-colors before:absolute before:-inset-y-3 before:-inset-x-1 before:content-[''] ${
                   item.state ? 'bg-primary' : 'bg-muted'
                 }`}
                 data-testid={`toggle-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
@@ -147,7 +147,7 @@ export default function SettingsPage() {
           Permanently delete your account and all associated data. This action cannot be undone.
         </p>
         <button
-          className="h-8 px-4 rounded-md text-xs font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors"
+          className="h-11 md:h-8 px-4 rounded-md text-xs font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors"
           data-testid="btn-delete-account"
         >
           Delete Account

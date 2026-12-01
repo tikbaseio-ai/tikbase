@@ -39,7 +39,7 @@ export default function SignupPage() {
     >
       <div className="w-full max-w-md">
         <div className="text-center mb-10">
-          <Link href="/" className="text-white font-black text-2xl tracking-tighter no-underline">TikBase</Link>
+          <Link href="/" className="inline-flex items-center min-h-11 text-white font-black text-2xl tracking-tighter no-underline">TikBase</Link>
           <h1 className="font-['Space_Grotesk'] text-3xl font-bold text-white mt-6 mb-2">Create your account</h1>
           <p className="text-[#adaaad] text-sm">Start your 7-day free trial</p>
         </div>
@@ -108,7 +108,7 @@ export default function SignupPage() {
 
         <p className="text-center mt-6 text-[#adaaad] text-sm">
           Already have an account?{' '}
-          <Link href="/login" className="text-primary font-medium no-underline hover:underline">Log in</Link>
+          <Link href="/login" className="inline-flex items-center min-h-11 px-1 text-primary font-medium no-underline hover:underline">Log in</Link>
         </p>
       </div>
     </div>

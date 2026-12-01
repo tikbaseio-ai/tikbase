@@ -11,13 +11,17 @@ import { formatCompactNumber, type ProductEstimates } from '@/lib/estimates';
 import { InfoTip } from '@/components/InfoTip';
 import { useBookmarks } from '@/lib/bookmarks';
 import { useSubscription } from '@/hooks/use-subscription';
-import { Bookmark, ChevronLeft, ChevronRight, ExternalLink, ChevronUp, ChevronDown, TrendingUp, Lock, Package, Sparkles, Download } from 'lucide-react';
+import { Bookmark, ExternalLink, ChevronUp, ChevronDown, TrendingUp, Lock, Package, Sparkles, Download } from 'lucide-react';
 import { Sparkline } from '@/components/Sparkline';
 import { GrowthCell } from '@/components/GrowthCell';
 import { fetchTrends, TREND_RANGES, type ProductTrend, type TrendRange } from '@/lib/trends';
 import { LoadingBar } from '@/components/LoadingBar';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { Link } from 'wouter';
+import { Pager } from '@/components/Pager';
+import { Thumb } from '@/components/Thumb';
+import { UpgradeCard } from '@/components/UpgradeCard';
+import { FilterSheet, FilterField, Segmented, selectClass } from '@/components/FilterSheet';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { productDetailPath } from '@/components/ProductSearch';
 
@@ -118,7 +122,7 @@ function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
   if (!w) {
     return (
       <span
-        className="text-zinc-600 text-xs font-mono"
+        className="text-muted-foreground text-xs font-mono"
         title="Not ranked in this window — no figure, which is not the same as zero sales."
       >
         —
@@ -300,9 +304,12 @@ export default function ProductsPage() {
     );
   }
 
+  const nicheLabel = NICHES.find(n => n.slug === niche)?.label ?? 'All Categories';
+  const filterSummary = [nicheLabel, preset ? '30 Days' : timeframe.label, ...(mode === 'trending' ? ['Trending'] : [])].join(' \u00b7 ');
+
   return (
     <div className="p-5 md:p-8" data-testid="products-page">
-      <div className="mb-6">
+      <div className="mb-5">
         <h1 className="text-xl font-semibold text-foreground mb-1">Top Products</h1>
         <p className="text-sm text-muted-foreground">
           {preset
@@ -315,125 +322,112 @@ export default function ProductsPage() {
 
       {/* Opportunity presets (Pro). Locked for free, with the paywall on click;
           the server refuses them for free callers regardless. */}
-      <div className="flex flex-wrap items-center gap-1 bg-card rounded-lg p-1 border border-border w-fit max-w-full overflow-x-auto mb-3 [&>button]:flex-shrink-0" data-testid="preset-bar">
-        <button
-          onClick={() => setPreset(null)}
-          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${!preset ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-          data-testid="preset-all"
-        >
-          All products
-        </button>
-        {PRESETS.map(pr => (
-          <button
-            key={pr.id}
-            onClick={() => { if (!isPaid) { showPaywall('presets'); return; } setPreset(pr.id); }}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${preset === pr.id ? 'bg-primary text-primary-foreground' : !isPaid ? 'text-zinc-600' : 'text-muted-foreground hover:text-foreground'}`}
-            data-testid={`preset-${pr.id}`}
-          >
-            <span className="hidden sm:inline">{pr.label}</span>
-            <span className="sm:hidden">{pr.short}</span>
-            {!isPaid && <Lock size={8} className="inline ml-1 opacity-50" />}
-          </button>
-        ))}
+      <div className="mb-4 -mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto" data-testid="preset-bar">
+        <Segmented<string>
+          ariaLabel="View"
+          value={preset ?? 'all'}
+          onChange={v => {
+            if (v === 'all') { setPreset(null); return; }
+            if (!isPaid) { showPaywall('presets'); return; }
+            setPreset(v as PresetId);
+          }}
+          options={[
+            { value: 'all', label: 'All', testId: 'preset-all' },
+            ...PRESETS.map(pr => ({ value: pr.id, label: pr.short, locked: !isPaid, testId: `preset-${pr.id}`, title: pr.label })),
+          ]}
+        />
       </div>
 
+      <FilterSheet
+        summary={filterSummary}
+        right={
+          <button
+            onClick={exportCsv}
+            disabled={exporting || loading}
+            className="h-11 md:h-9 px-3.5 md:px-3 rounded-lg md:rounded-md text-xs font-medium border border-border bg-card text-muted-foreground hover:text-foreground inline-flex items-center justify-center gap-1.5 disabled:opacity-50 flex-shrink-0"
+            data-testid="export-csv"
+            aria-label="Export CSV"
+            title={isPaid ? 'Download this view as CSV' : 'CSV export is a Pro feature'}
+          >
+            {isPaid ? <Download size={15} /> : <Lock size={13} />}
+            <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
+          </button>
+        }
+      >
+        <FilterField label="Ranking">
+          <div className="flex items-center gap-1">
+            <Segmented<'bestsellers' | 'trending'>
+              ariaLabel="Ranking"
+              value={mode}
+              onChange={applyMode}
+              options={[
+                { value: 'bestsellers', label: 'Best Sellers', testId: 'mode-bestsellers' },
+                { value: 'trending', label: 'Trending', testId: 'mode-trending' },
+              ]}
+            />
+            <InfoTip size={14} className="mx-1.5">
+              <span className="font-semibold text-foreground">Best Sellers</span> ranks by
+              actual revenue from units sold in the window (real sales when available,
+              otherwise estimated). <span className="font-semibold text-foreground">Trending</span> ranks
+              by fastest-rising video views. Click any column to re-sort.
+            </InfoTip>
+          </div>
+        </FilterField>
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 mb-3">
-        {/* Ranking-mode toggle */}
-        <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border max-w-full overflow-x-auto [&>button]:flex-shrink-0">
-          {([['bestsellers', 'Best Sellers'], ['trending', 'Trending']] as const).map(([val, label]) => (
-            <button
-              key={val}
-              onClick={() => applyMode(val)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${mode === val ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-              data-testid={`mode-${val}`}
-            >
-              {label}
-            </button>
-          ))}
-          <InfoTip size={12} className="mx-1">
-            <span className="font-semibold text-foreground">Best Sellers</span> ranks by
-            actual revenue from units sold in the window (real sales when available,
-            otherwise estimated). <span className="font-semibold text-foreground">Trending</span> ranks
-            by fastest-rising video views. Click any column to re-sort.
-          </InfoTip>
-        </div>
+        <FilterField label="Category">
+          <select value={niche} aria-label="Category" onChange={e => {
+              if (!isPaid && e.target.value !== 'all') {
+                e.target.value = 'all';
+                showPaywall('category_filter');
+                return;
+              }
+              setNiche(e.target.value);
+            }}
+            className={selectClass}>
+            {NICHES.map(n => (
+              <option key={n.slug} value={n.slug} disabled={!isPaid && n.slug !== 'all'}>
+                {n.label}{!isPaid && n.slug !== 'all' ? ' (Pro)' : ''}
+              </option>
+            ))}
+          </select>
+        </FilterField>
 
-        <select value={niche} onChange={e => {
-            if (!isPaid && e.target.value !== 'all') {
-              e.target.value = 'all';
-              showPaywall('category_filter');
-              return;
-            }
-            setNiche(e.target.value);
-          }}
-          className="h-9 px-3 rounded-md text-sm font-medium border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
-          {NICHES.map(n => (
-            <option key={n.slug} value={n.slug} disabled={!isPaid && n.slug !== 'all'}>
-              {n.label}{!isPaid && n.slug !== 'all' ? ' (Pro)' : ''}
-            </option>
-          ))}
-        </select>
-
-        <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border max-w-full overflow-x-auto [&>button]:flex-shrink-0">
-          {TIMEFRAMES.map(tf => {
-            const isLocked = !isPaid && tf.label !== '1 Week';
-            return (
-              <button key={tf.label}
-                onClick={() => {
-                  if (isLocked) { showPaywall('timeframe'); return; }
-                  setPreset(null); // presets are fixed to the 30-day ranking
-                  setTimeframe(tf);
-                }}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${!preset && timeframe.label === tf.label ? 'bg-primary text-primary-foreground' : isLocked ? 'text-zinc-600' : 'text-muted-foreground hover:text-foreground'}`}>
-                {tf.label}
-                {isLocked && <Lock size={8} className="inline ml-1 opacity-50" />}
-              </button>
-            );
-          })}
-        </div>
+        <FilterField label="Timeframe">
+          <Segmented<string>
+            ariaLabel="Timeframe"
+            value={preset ? null : timeframe.label}
+            onChange={label => {
+              const tf = TIMEFRAMES.find(t => t.label === label)!;
+              if (!isPaid && tf.label !== '1 Week') { showPaywall('timeframe'); return; }
+              setPreset(null); // presets are fixed to the 30-day ranking
+              setTimeframe(tf);
+            }}
+            options={TIMEFRAMES.map(tf => ({ value: tf.label, label: tf.label, locked: !isPaid && tf.label !== '1 Week' }))}
+          />
+        </FilterField>
 
         {/* Range the Trend and Growth columns are measured over: units sold in
             the last N days against the N days before. */}
-        <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border" data-testid="trend-range">
-          <span className="px-2 text-[11px] text-muted-foreground">Growth</span>
-          {TREND_RANGES.map(r => {
-            const off = !!preset && r === 90;
-            return (
-              <button
-                key={r}
-                disabled={off}
-                onClick={() => { if (!isPaid) { showPaywall('trends'); return; } setTrendRange(r); }}
-                title={off ? 'Presets compare up to 30 days.' : undefined}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-mono font-medium transition-colors disabled:opacity-30 disabled:pointer-events-none ${effectiveRange === r ? 'bg-primary text-primary-foreground' : !isPaid ? 'text-zinc-600' : 'text-muted-foreground hover:text-foreground'}`}
-              >
-                {r}d
-              </button>
-            );
-          })}
-        </div>
+        <FilterField label="Growth range" inlineLabel>
+          <div data-testid="trend-range">
+            <Segmented<string>
+              ariaLabel="Growth range"
+              value={String(effectiveRange)}
+              onChange={v => { if (!isPaid) { showPaywall('trends'); return; } setTrendRange(Number(v) as TrendRange); }}
+              options={TREND_RANGES.map(r => ({
+                value: String(r), label: `${r}d`, mono: true, locked: !isPaid,
+                disabled: !!preset && r === 90,
+                title: !!preset && r === 90 ? 'Presets compare up to 30 days.' : undefined,
+              }))}
+            />
+          </div>
+        </FilterField>
+      </FilterSheet>
 
-        <button
-          onClick={exportCsv}
-          disabled={exporting || loading}
-          className="h-9 px-3 rounded-md text-xs font-medium border border-border bg-card text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 disabled:opacity-50"
-          data-testid="export-csv"
-          title={isPaid ? 'Download this view as CSV' : 'CSV export is a Pro feature'}
-        >
-          {isPaid ? <Download size={13} /> : <Lock size={11} />}
-          {exporting ? 'Exporting...' : 'Export CSV'}
-        </button>
-
-        <span className="text-xs text-muted-foreground font-mono ml-auto">
-          {loading ? '...' : `${total.toLocaleString()} products`}
-        </span>
-      </div>
-
-      {/* Info banner */}
-      <div className="flex items-center gap-2 mb-4 px-3 py-2 rounded-md bg-zinc-900/60 border border-zinc-800 text-[11px] text-zinc-400" data-testid="view-banner">
-        <TrendingUp size={13} className="text-zinc-500 flex-shrink-0" />
-        <span>
+      <div className="flex items-start gap-2 mb-5 text-xs text-muted-foreground leading-relaxed" data-testid="view-banner">
+        <TrendingUp size={14} className="text-muted-foreground/70 flex-shrink-0 mt-0.5" />
+        <span className="min-w-0">
+          <span className="font-mono text-foreground mr-2">{loading ? '...' : `${total.toLocaleString()} products`}</span>
           {preset && presetMeta
             ? <>
                 {presetMeta.criteria}{' '}
@@ -487,89 +481,91 @@ export default function ProductsPage() {
 
       {!loading && pageProducts.length > 0 && (
         <>
-          {/* MOBILE — the #27 deferral. A 12-column metrics table cannot be made
-              readable at 390px by shrinking it, so below md the same rows
-              render as cards: thumb, name, the 30-day figure with its
-              confidence dot and badge, then price / 7d / creators underneath.
-              The desktop table below is structurally untouched. */}
-          <div className="md:hidden space-y-3">
+          {/* Below xl a metrics table cannot fit beside the sidebar, so rows render
+              as cards: a large square thumbnail, the name, and the one number that
+              matters (30d revenue). One column on phones, two on tablets. The
+              whole card is the link (stretched from the title); the bookmark sits
+              above it. */}
+          <div className="xl:hidden grid grid-cols-1 gap-3 lg:grid-cols-2">
             {pageProducts.map((product, idx) => {
               const rank = (page - 1) * limit + idx + 1;
               const price = product.sale_price || 0;
               const w30 = product.windows?.['30'];
               const w7 = product.windows?.['7'];
+              const bookmarked = isProductBookmarked(product.product_id);
               return (
-                <Link
+                <div
                   key={product.product_id}
-                  href={productDetailPath(product.product_id)}
-                  className="block rounded-lg border border-border bg-card p-4 no-underline active:bg-secondary/30 transition-colors"
+                  className="relative flex gap-4 rounded-xl border border-border bg-card p-3 active:bg-secondary/30 transition-colors"
                   data-testid={`product-card-${product.product_id}`}
                 >
-                  <div className="flex gap-3.5">
-                    <div className="w-16 h-16 rounded-md border border-border flex-shrink-0 overflow-hidden bg-zinc-800">
-                      <img
-                        src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`}
-                        alt="" loading="lazy" className="w-full h-full object-cover"
-                        onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start gap-2">
-                        <span className={`inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-mono font-bold flex-shrink-0 ${
-                          rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
-                          {rank}
-                        </span>
-                        <p className="text-[13px] font-medium text-foreground leading-snug line-clamp-2 min-w-0">
-                          {product.title}
-                        </p>
-                      </div>
-                      {product.seller_name && (
-                        <p className="text-[11px] text-muted-foreground truncate mt-1">{product.seller_name}</p>
-                      )}
-                      <div className="flex items-center gap-2 mt-2">
-                        {/* The headline number, at the size it deserves. */}
+                  {/* Through the cache-through proxy: signed CDN urls in the
+                      payload 403 once the signature lapses. */}
+                  <Thumb
+                    src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`}
+                    className="w-28 h-28 sm:w-32 sm:h-32 flex-shrink-0 rounded-lg"
+                  >
+                    <span className={`absolute top-1.5 left-1.5 inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-md text-[11px] font-mono font-bold ${
+                      rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-foreground'}`}>
+                      {rank}
+                    </span>
+                  </Thumb>
+                  <div className="min-w-0 flex-1 flex flex-col">
+                    <Link
+                      href={productDetailPath(product.product_id)}
+                      className="text-sm font-medium text-foreground leading-snug line-clamp-2 pr-9 no-underline after:absolute after:inset-0 after:content-['']"
+                    >
+                      {product.title}
+                    </Link>
+                    {product.seller_name && (
+                      <p className="text-xs text-muted-foreground truncate mt-1">{product.seller_name}</p>
+                    )}
+                    <div className="mt-auto pt-2">
+                      <div className="flex items-baseline gap-2 flex-wrap">
                         {w30 ? (
                           <span className="inline-flex items-center gap-1.5">
                             <ConfidenceDot hasRealDelta={w30.hasRealDelta} hasRealPrice={w30.hasRealPrice} errorBandPct={w30.errorBandPct} />
-                            <span className="font-mono text-base font-semibold text-foreground">
+                            <span className="font-mono text-xl font-semibold text-foreground leading-none">
                               {w30.revenue > 0 ? `${w30.hasRealPrice ? '' : '≈'}${formatRevenue(w30.revenue)}` : '—'}
                             </span>
                           </span>
                         ) : (
-                          <span className="font-mono text-base text-zinc-600">—</span>
+                          <span className="font-mono text-xl text-muted-foreground leading-none">—</span>
                         )}
-                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">30d</span>
+                        <span className="text-xs text-muted-foreground">30d</span>
                         {product.opportunity && (
-                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide border border-primary/40 text-primary-bright bg-primary/10">
-                            <Sparkles size={8} /> Opportunity
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary-bright">
+                            <Sparkles size={11} /> Opportunity
                           </span>
                         )}
                       </div>
+                      <p className="text-xs text-muted-foreground mt-1.5 font-mono flex flex-wrap gap-x-3">
+                        <span>{price > 0 ? `$${price.toFixed(2)}` : '—'}</span>
+                        <span>7d {w7 && w7.revenue > 0 ? formatRevenue(w7.revenue) : '—'}</span>
+                        <span>{product.distinct_creators == null ? '—' : product.distinct_creators.toLocaleString()} creators</span>
+                      </p>
+                      {isPaid && (
+                        <p className="text-xs text-muted-foreground mt-1 inline-flex items-center gap-1.5">
+                          {effectiveRange}d growth <GrowthCell trend={trends[product.product_id]} range={effectiveRange} />
+                        </p>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-4 mt-3.5 pt-3 border-t border-border/60 text-[11px]">
-                    <span className="text-muted-foreground">
-                      Price <span className="font-mono text-foreground ml-0.5">{price > 0 ? `$${price.toFixed(2)}` : '—'}</span>
-                    </span>
-                    <span className="text-muted-foreground">
-                      7d <span className="font-mono text-foreground ml-0.5">{w7 && w7.revenue > 0 ? formatRevenue(w7.revenue) : '—'}</span>
-                    </span>
-                    <span className="text-muted-foreground">
-                      Creators <span className="font-mono text-foreground ml-0.5">
-                        {product.distinct_creators == null ? '—' : product.distinct_creators.toLocaleString()}
-                      </span>
-                    </span>
-                    {isPaid && (
-                      <span className="text-muted-foreground inline-flex items-center gap-1">
-                        {effectiveRange}d <GrowthCell trend={trends[product.product_id]} range={effectiveRange} />
-                      </span>
-                    )}
-                  </div>
-                </Link>
+                  <button
+                    type="button"
+                    onClick={() => toggleProductBookmark(product)}
+                    aria-label={bookmarked ? 'Remove from saved' : 'Save product'}
+                    aria-pressed={bookmarked}
+                    className="absolute top-1 right-1 z-10 h-11 w-11 flex items-center justify-center rounded-lg"
+                  >
+                    <Bookmark size={18} className={bookmarked ? 'text-primary fill-primary' : 'text-muted-foreground'} />
+                  </button>
+                </div>
               );
             })}
           </div>
 
-          <div className="hidden md:block rounded-lg border border-border bg-card overflow-x-auto">
+          <div className="hidden xl:block rounded-xl border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border">
@@ -629,7 +625,7 @@ export default function ProductsPage() {
                     tip="Lifetime units sold as reported by TikTok Shop — not the window figure."
                   />
                   <SortHeader
-                    className="hidden md:table-cell"
+                    className="hidden 2xl:table-cell"
                     label="In Stock"
                     sortKeyVal="stock_quantity"
                     tip={<>Units currently in stock, when TikTok reports them. Mostly it does not:
@@ -643,7 +639,7 @@ export default function ProductsPage() {
                     sortKeyVal="distinct_creators"
                     tip="Distinct creators who posted about this product inside the ranking window — at 30 days this is creators per month. Low creators against proven sales is the opportunity signal."
                   />
-                  <th className="hidden md:table-cell py-4 px-4 font-medium text-[11px] text-muted-foreground">
+                  <th className="hidden 2xl:table-cell py-3 px-3 font-medium text-[11px] text-muted-foreground">
                     <div className="flex items-center gap-1 justify-end">
                       Affiliate&nbsp;%
                       <InfoTip size={11}>
@@ -663,7 +659,7 @@ export default function ProductsPage() {
                     sortKeyVal="periodViews"
                     tip="TikTok views from videos posted within the ranking window. This is what the Trending mode sorts by."
                   />
-                  <th className="py-4 px-4 w-10"></th>
+                  <th className="py-3.5 px-4 w-10"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -678,24 +674,19 @@ export default function ProductsPage() {
 
                   return (
                     <tr key={product.product_id} className="hover:bg-secondary/30 transition-colors">
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <span className={`inline-flex items-center justify-center w-6 h-6 rounded text-[10px] font-mono font-bold ${
                           rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
                           {rank}
                         </span>
                       </td>
 
-                      <td className="py-4 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-14 h-14 rounded-md border border-border flex-shrink-0 overflow-hidden bg-zinc-800">
-                            {/* Through the cache-through proxy, not the payload's
-                                image_url: precomputed payloads carry the raw
-                                signed CDN URL and those 403 once the signature
-                                lapses — measured 8 of 20 dead on this page.
-                                Enlarging the box without this only enlarges the
-                                hole. */}
-                            <img src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`} alt="" className="w-full h-full object-cover" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                          </div>
+                          <Thumb
+                            src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`}
+                            className="w-14 h-14 rounded-lg flex-shrink-0"
+                          />
                           <div className="min-w-0">
                             <div className="flex items-start gap-1.5">
                               <Link
@@ -748,59 +739,59 @@ export default function ProductsPage() {
                       </td>
 
                       {/* Price */}
-                      <td className="py-4 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <span className="font-mono text-xs font-medium text-foreground">
                           {price > 0 ? `$${price.toFixed(2)}` : '—'}
                         </span>
                       </td>
 
                       {/* 7d / 30d GMV — always both, whatever the ranking window */}
-                      <td className="py-4 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <GmvCell w={product.windows?.['7']} />
                       </td>
-                      <td className="py-4 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <GmvCell w={product.windows?.['30']} />
                       </td>
                       {extraWindow && (
-                        <td className="py-4 px-4 text-right">
+                        <td className="py-3.5 px-4 text-right">
                           <GmvCell w={product.windows?.[String(extraWindow)]} />
                         </td>
                       )}
 
                       {/* Growth and trend. Free: a lock (the server sends none).
                           Pro: the measured figure or an em dash, never 0%. */}
-                      <td className="py-4 px-3 text-right">
+                      <td className="py-3.5 px-3 text-right">
                         {!isPaid ? (
                           <button onClick={() => showPaywall('trends')} aria-label="Unlock growth">
-                            <Lock size={11} className="text-zinc-600" />
+                            <Lock size={11} className="text-muted-foreground" />
                           </button>
                         ) : trendsLoading && !trends[product.product_id] ? (
-                          <span className="text-zinc-600 text-xs font-mono">…</span>
+                          <span className="text-muted-foreground text-xs font-mono">…</span>
                         ) : (
                           <GrowthCell trend={trends[product.product_id]} range={effectiveRange} />
                         )}
                       </td>
-                      <td className="py-4 px-3 text-right">
+                      <td className="py-3.5 px-3 text-right">
                         {!isPaid ? (
                           <button onClick={() => showPaywall('trends')} aria-label="Unlock trend">
-                            <Lock size={11} className="text-zinc-600" />
+                            <Lock size={11} className="text-muted-foreground" />
                           </button>
                         ) : trends[product.product_id] ? (
                           <Sparkline points={trends[product.product_id].points} />
                         ) : (
-                          <span className="text-zinc-600 text-xs font-mono">{trendsLoading ? '…' : '—'}</span>
+                          <span className="text-muted-foreground text-xs font-mono">{trendsLoading ? '…' : '—'}</span>
                         )}
                       </td>
 
                       {/* Total sold (lifetime) */}
-                      <td className="py-4 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <span className="font-mono text-xs text-foreground">
                           {product.sold_count > 0 ? formatCompactNumber(product.sold_count) : '—'}
                         </span>
                       </td>
 
                       {/* In stock */}
-                      <td className="hidden md:table-cell py-4 px-4 text-right">
+                      <td className="hidden 2xl:table-cell py-3.5 px-4 text-right">
                         <span className="font-mono text-xs text-foreground">
                           {product.stock_quantity != null && product.stock_quantity > 0
                             ? formatCompactNumber(product.stock_quantity)
@@ -813,7 +804,7 @@ export default function ProductsPage() {
                           product that is measurably selling" is precisely the
                           opportunity signal, and a dash would read as "unknown"
                           and hide it. Only a missing field dashes. */}
-                      <td className="hidden md:table-cell py-4 px-4 text-right">
+                      <td className="hidden md:table-cell py-3.5 px-4 text-right">
                         <span
                           className="font-mono text-xs text-foreground"
                           title={
@@ -830,7 +821,7 @@ export default function ProductsPage() {
 
                       {/* Affiliate intensity — null (no window videos) shows a
                           dash, never 0%, which would claim nobody was paid. */}
-                      <td className="hidden md:table-cell py-4 px-4 text-right">
+                      <td className="hidden 2xl:table-cell py-3.5 px-4 text-right">
                         <span className="font-mono text-xs text-muted-foreground">
                           {product.affiliate_intensity == null
                             ? '—'
@@ -839,7 +830,7 @@ export default function ProductsPage() {
                       </td>
 
                       {/* Views — the Trending ranking signal */}
-                      <td className="hidden md:table-cell py-4 px-4 text-right">
+                      <td className="hidden md:table-cell py-3.5 px-4 text-right">
                         {/* An em dash covers both "no views" and "we could not
                             read them"; the tooltip is what tells them apart,
                             because a zero and an unknown must not look alike. */}
@@ -854,8 +845,8 @@ export default function ProductsPage() {
                         </div>
                       </td>
 
-                      <td className="py-4 px-4">
-                        <button onClick={() => toggleProductBookmark(product)} className="w-7 h-7 rounded flex items-center justify-center hover:bg-secondary transition-colors">
+                      <td className="py-3.5 px-4">
+                        <button onClick={() => toggleProductBookmark(product)} className="w-9 h-9 rounded-md flex items-center justify-center hover:bg-secondary transition-colors" aria-label="Save product">
                           <Bookmark size={14} className={bookmarked ? 'text-primary fill-primary' : 'text-muted-foreground'} />
                         </button>
                       </td>
@@ -869,28 +860,16 @@ export default function ProductsPage() {
           {/* Free tier sees the real top 10, then one upsell to the full list.
               Paid tier keeps normal pagination. */}
           {!isPaid ? (
-            <button
-              onClick={() => showPaywall('top_products')}
-              className="w-full mt-4 mb-4 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-colors px-6 py-5 flex items-center justify-center gap-3 cursor-pointer"
-              data-testid="upsell-products"
-            >
-              <Lock size={16} className="text-primary" />
-              <span className="text-sm font-semibold text-foreground">
-                Unlock {Math.max(0, total - pageProducts.length).toLocaleString()}+ more products — see everything selling right now
-              </span>
-            </button>
-          ) : totalPages > 1 ? (
-            <div className="flex items-center justify-center gap-2 mt-6 mb-4">
-              <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}
-                className="h-9 w-9 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors">
-                <ChevronLeft size={16} />
-              </button>
-              <span className="text-sm font-mono text-muted-foreground px-3">{page} / {totalPages}</span>
-              <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                className="h-9 w-9 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors">
-                <ChevronRight size={16} />
-              </button>
+            <div className="mt-6 mb-4">
+              <UpgradeCard
+                testId="upsell-products"
+                title={`Unlock ${Math.max(0, total - pageProducts.length).toLocaleString()}+ more products`}
+                description="See everything selling right now, with every category and timeframe."
+                onClick={() => showPaywall('top_products')}
+              />
             </div>
+          ) : totalPages > 1 ? (
+            <Pager page={page} totalPages={totalPages} onPage={setPage} />
           ) : null}
         </>
       )}

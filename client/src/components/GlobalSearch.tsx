@@ -156,7 +156,7 @@ export default function GlobalSearch() {
       {/* shouldFilter={false}: both sides are ranked server-side. cmdk's fuzzy
           filter would re-order what SQL deliberately ordered. */}
       <Command shouldFilter={false} className="overflow-visible bg-transparent">
-        <div className="flex items-center gap-2 h-9 px-3 rounded-md border border-border bg-card focus-within:ring-1 focus-within:ring-primary">
+        <div className="flex items-center gap-2 h-11 md:h-9 px-3 rounded-lg md:rounded-md border border-border bg-card focus-within:ring-1 focus-within:ring-primary">
           <Search size={14} className="text-muted-foreground flex-shrink-0" />
           <input
             ref={inputRef}
@@ -169,7 +169,7 @@ export default function GlobalSearch() {
               }
             }}
             placeholder="Search products, creators, brands"
-            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+            className="flex-1 h-full min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
             data-testid="global-search-input"
           />
           {loading && <Loader2 size={13} className="text-muted-foreground animate-spin" />}
@@ -215,11 +215,11 @@ export default function GlobalSearch() {
                       key={`p-${r.product_id}`}
                       value={`product-${r.product_id}`}
                       onSelect={() => go(productDetailPath(r.product_id))}
-                      className="flex items-center gap-2.5 px-2 py-2 rounded-md cursor-pointer aria-selected:bg-secondary"
+                      className="flex items-center gap-3 px-2 py-2.5 min-h-12 rounded-md cursor-pointer aria-selected:bg-secondary"
                       data-testid={`global-hit-product-${r.product_id}`}
                     >
                       <img src={r.image_url} alt="" loading="lazy"
-                        className="h-8 w-8 rounded object-cover bg-secondary flex-shrink-0" />
+                        className="h-10 w-10 rounded-md object-cover bg-secondary flex-shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="text-sm text-foreground truncate">{r.title}</div>
                         <div className="text-[11px] text-muted-foreground truncate">
@@ -256,11 +256,11 @@ export default function GlobalSearch() {
                         key={`c-${r.creator_key}`}
                         value={`creator-${r.creator_key}`}
                         onSelect={() => go(creatorProfilePath(r.creator_key))}
-                        className="flex items-center gap-2.5 px-2 py-2 rounded-md cursor-pointer aria-selected:bg-secondary"
+                        className="flex items-center gap-3 px-2 py-2.5 min-h-12 rounded-md cursor-pointer aria-selected:bg-secondary"
                         data-testid={`global-hit-creator-${r.creator_key}`}
                       >
                         <img src={r.avatar_url} alt="" loading="lazy"
-                          className="h-8 w-8 rounded-full object-cover bg-secondary flex-shrink-0" />
+                          className="h-10 w-10 rounded-full object-cover bg-secondary flex-shrink-0" />
                         <div className="min-w-0 flex-1">
                           <div className="text-sm text-foreground truncate">{name}</div>
                           {r.handle && (
@@ -290,7 +290,7 @@ export default function GlobalSearch() {
                       key={`b-${r.seller_id}`}
                       value={`brand-${r.seller_id}`}
                       onSelect={() => go(brandProfilePath(r.seller_id))}
-                      className="flex items-center gap-2.5 px-2 py-2 rounded-md cursor-pointer aria-selected:bg-secondary"
+                      className="flex items-center gap-3 px-2 py-2.5 min-h-12 rounded-md cursor-pointer aria-selected:bg-secondary"
                       data-testid={`global-hit-brand-${r.seller_id}`}
                     >
                       {/* Brands have no image in the catalogue — a glyph tile

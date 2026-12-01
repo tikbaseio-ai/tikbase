@@ -66,7 +66,7 @@ export default function BillingPage() {
         {!isPaid && (
           <a
             href="#/dashboard/plans"
-            className="inline-flex items-center h-8 px-4 rounded-md text-xs font-bold transition-colors no-underline bg-primary text-primary-foreground"
+            className="inline-flex items-center h-11 md:h-8 px-4 rounded-md text-xs font-bold transition-colors no-underline bg-primary text-primary-foreground"
             data-testid="btn-view-plans"
             onClick={(e) => {
               e.preventDefault();
@@ -91,7 +91,7 @@ export default function BillingPage() {
           <button
             onClick={handleManageSubscription}
             disabled={loading}
-            className="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
+            className="inline-flex items-center gap-2 h-11 md:h-9 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
             data-testid="btn-manage-subscription"
           >
             {loading && <Loader2 size={14} className="animate-spin" />}

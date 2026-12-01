@@ -1,6 +1,6 @@
+import { UpgradeCard } from '@/components/UpgradeCard';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Lock } from 'lucide-react';
 import { fetchTrends, TREND_RANGES, trendReason, formatGrowth, type ProductTrend, type TrendRange } from '@/lib/trends';
 import { InfoTip } from '@/components/InfoTip';
 import { LoadingBar } from '@/components/LoadingBar';
@@ -49,9 +49,9 @@ export function ProductSalesChart({ productId, isPaid, onUpgrade }: {
   }));
 
   return (
-    <div className="mb-8" data-testid="product-sales-chart">
-      <div className="flex flex-wrap items-center gap-2 mb-2">
-        <h2 className="text-sm font-semibold text-foreground">Sales trend</h2>
+    <div className="mb-10" data-testid="product-sales-chart">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <h2 className="text-base font-semibold text-foreground">Sales trend</h2>
         <InfoTip size={12}>
           Units sold per day, taken from TikTok Shop's cumulative sold count in our daily
           snapshots. Estimated revenue is those units times the listed price on the day, not
@@ -62,7 +62,7 @@ export function ProductSalesChart({ productId, isPaid, onUpgrade }: {
             <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border">
               {(['units', 'revenue'] as const).map(m => (
                 <button key={m} onClick={() => setMetric(m)} disabled={m === 'revenue' && !hasRevenue}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors disabled:opacity-30 ${showing === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+                  className={`h-11 md:h-8 px-3 rounded-md text-xs font-medium transition-colors disabled:opacity-30 ${showing === m ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                   {m === 'units' ? 'Units' : 'Est. revenue'}
                 </button>
               ))}
@@ -70,7 +70,7 @@ export function ProductSalesChart({ productId, isPaid, onUpgrade }: {
             <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border">
               {TREND_RANGES.map(r => (
                 <button key={r} onClick={() => setRange(r)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium transition-colors ${range === r ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+                  className={`h-11 md:h-8 min-w-11 px-3 rounded-md text-xs font-mono font-medium transition-colors ${range === r ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                   {r}d
                 </button>
               ))}
@@ -79,12 +79,14 @@ export function ProductSalesChart({ productId, isPaid, onUpgrade }: {
         )}
       </div>
 
-      <div className="rounded-lg border border-border bg-card px-5 py-4">
+      <div className="rounded-xl border border-border bg-card px-5 py-4">
         {!isPaid ? (
-          <button onClick={onUpgrade} className="w-full flex items-center justify-center gap-2 py-8 text-sm font-semibold text-foreground" data-testid="chart-upsell">
-            <Lock size={14} className="text-primary" />
-            Unlock the daily sales chart and growth for this product
-          </button>
+          <UpgradeCard
+            testId="chart-upsell"
+            title="Unlock the daily sales chart"
+            description="Daily units, growth and the prior-period comparison for this product."
+            onClick={onUpgrade}
+          />
         ) : loading ? (
           <LoadingBar loading={loading} />
         ) : failed ? (

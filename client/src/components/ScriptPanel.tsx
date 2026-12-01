@@ -183,14 +183,14 @@ export function ScriptButton({
             ? 'No captions available for this video'
             : isPaid ? 'Read this video’s script' : 'Reading the script is a Pro feature'
         }
-        className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border transition-colors bg-transparent ${
+        className={`inline-flex items-center justify-center gap-1.5 w-full h-11 md:h-8 text-xs rounded-lg border transition-colors bg-transparent ${
           unavailable
-            ? 'border-border text-zinc-600 cursor-not-allowed'
+            ? 'border-border text-muted-foreground/60 cursor-not-allowed'
             : 'border-border text-muted-foreground hover:text-primary hover:border-primary/40 cursor-pointer'
         }`}
         data-testid={`script-button-${videoId ?? 'none'}`}
       >
-        {isPaid ? <FileText size={9} /> : <Lock size={9} />}
+        {isPaid ? <FileText size={13} /> : <Lock size={13} />}
         Script
       </button>
 

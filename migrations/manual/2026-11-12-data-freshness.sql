@@ -1,9 +1,8 @@
 -- data_freshness: one row saying when the catalogue was last collected,
 -- and when that collection was actually published to the pages.
 --
--- NOT YET APPLIED. There is no pooler credential in this change. Apply it
--- before the next daily refresh, or the job will log a warning and the site
--- will keep saying the stamp is unrecorded.
+-- Applied to production on 2026-12-01 (project ntapskfgodvynlfyulnv).
+-- The table, RLS, grants, and seed row were verified after apply.
 --
 --   psql "$SUPABASE_DB_POOLER_URL" -v ON_ERROR_STOP=1 \
 --     -f migrations/manual/2026-11-12-data-freshness.sql

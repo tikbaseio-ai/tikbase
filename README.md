@@ -60,7 +60,7 @@ Schema history is the dated SQL in `migrations/manual/`, applied by hand in file
 psql "$SUPABASE_DB_POOLER_URL" -v ON_ERROR_STOP=1 -f migrations/manual/<file>.sql
 ```
 
-The header of each file records whether it has been applied. `2026-11-12-data-freshness.sql` has not. Apply it before the next refresh, or the job logs a warning and the site has no stamp to show.
+The header of each file records whether it has been applied. `2026-11-12-data-freshness.sql` and `2026-11-12-sold-series-and-top-creators.sql` were applied on 2026-12-01, along with `2026-12-01-rls-hardening.sql`.
 
 ## Schedules
 

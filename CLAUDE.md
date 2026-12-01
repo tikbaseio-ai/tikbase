@@ -21,8 +21,8 @@ the named-param form matches a single trailing segment.
 
 ## Design system
 
-One language, two themes (`.dark` on `<html>`, default follows the OS, stored choice
-wins; `lib/theme.tsx`). Tokens live in `client/src/index.css`.
+One language, two themes (`.dark` on `<html>`, default is dark, a stored choice
+wins, "system" is opt-in; `lib/theme.tsx`, `lib/theme-resolve.ts`, and the inline script in `index.html`). Tokens live in `client/src/index.css`.
 
 - **Accent: violet, set once per theme** (`--primary`, `--primary-bright`). Never
   write a colour literal in a component. Use `text-primary-bright` for small text on

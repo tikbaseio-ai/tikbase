@@ -1,19 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
 /**
- * Light / dark / follow the OS. The class is applied before first paint by the
- * inline script in index.html; this provider keeps it in step afterwards and
- * stores an explicit choice. 'system' stores nothing, so the OS stays in charge.
+ * Dark by default; light, dark or follow-the-OS when the visitor picks one. The
+ * class is applied before first paint by the inline script in index.html; this
+ * provider keeps it in step afterwards and stores every explicit choice
+ * (including 'system'). Nothing stored means a new visitor, who gets dark.
  */
-export type ThemeChoice = 'system' | 'light' | 'dark';
+import { isDark, parseStored, type ThemeChoice } from './theme-resolve';
+export type { ThemeChoice };
 const KEY = 'tikbase-theme';
 
 function readChoice(): ThemeChoice {
   try {
-    const v = localStorage.getItem(KEY);
-    return v === 'light' || v === 'dark' ? v : 'system';
+    return parseStored(localStorage.getItem(KEY));
   } catch {
-    return 'system';
+    return 'dark';
   }
 }
 
@@ -22,8 +23,7 @@ function systemDark(): boolean {
 }
 
 function apply(choice: ThemeChoice) {
-  const dark = choice === 'dark' || (choice === 'system' && systemDark());
-  document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.classList.toggle('dark', isDark(choice, systemDark()));
 }
 
 interface ThemeState {
@@ -32,7 +32,7 @@ interface ThemeState {
   setChoice: (c: ThemeChoice) => void;
 }
 
-const ThemeContext = createContext<ThemeState>({ choice: 'system', resolved: 'dark', setChoice: () => {} });
+const ThemeContext = createContext<ThemeState>({ choice: 'dark', resolved: 'dark', setChoice: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [choice, setChoiceState] = useState<ThemeChoice>(readChoice);
@@ -43,8 +43,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setChoice = useCallback((c: ThemeChoice) => {
     setChoiceState(c);
     try {
-      if (c === 'system') localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, c);
+      localStorage.setItem(KEY, c);
     } catch {
       /* private mode: the choice lasts for this tab only */
     }

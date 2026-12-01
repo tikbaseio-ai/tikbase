@@ -13,7 +13,7 @@
    line up without a second family.
    Accent: violet, set once per theme below (--primary, --primary-bright). No
    component carries a colour literal.
-   Theme: `.dark` on <html>. Default follows the OS, a stored choice wins (see
+   Theme: `.dark` on <html>. Default is dark, a stored choice wins (light, dark, or follow the OS) (see
    lib/theme.tsx and the inline script in index.html).
    ========================================================================== */
 

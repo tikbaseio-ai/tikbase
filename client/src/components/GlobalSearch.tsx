@@ -169,7 +169,7 @@ export default function GlobalSearch() {
                 e.preventDefault(); setOpen(false); inputRef.current?.blur();
               }
             }}
-            placeholder="Search products, creators, brands"
+            placeholder="Search products or creators"
             type="search"
             enterKeyHint="search"
             autoComplete="off"

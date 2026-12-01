@@ -168,7 +168,7 @@ export default function BillingPage() {
               : isPaid
               ? 'Manage payment methods via the subscription portal above.'
               : planUnknown
-                ? '—'
+                ? 'Plan not confirmed yet.'
                 : 'No payment method on file.'}
           </p>
           {isFree && (
@@ -193,7 +193,7 @@ export default function BillingPage() {
               : isPaid
               ? 'View invoices in the subscription portal.'
               : planUnknown
-                ? '—'
+                ? 'Plan not confirmed yet.'
                 : 'No billing history.'}
           </p>
           {isFree && (

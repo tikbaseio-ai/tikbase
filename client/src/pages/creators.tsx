@@ -104,7 +104,7 @@ function ConfidenceMark({ value }: { value: number }) {
   return (
     <span className="inline-flex cursor-help items-center gap-1.5" title={`${CONFIDENCE_TITLE} This creator: ${pct}%.`}>
       <span className={`inline-block h-2 w-2 rounded-full ${tone} ${value === 0 ? 'ring-1 ring-inset ring-warning/50' : ''}`} />
-      <span className="font-mono text-[11px] text-muted-foreground">{pct}% measured</span>
+      <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{pct}% measured</span>
     </span>
   );
 }
@@ -166,17 +166,17 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
 
       {c.topProducts.length > 0 && (
         <div className="mt-4 flex items-center gap-2">
-          {c.topProducts.slice(0, 4).map(p => (
+          {c.topProducts.slice(0, 3).map(p => (
             <Thumb
               key={p.product_id}
               src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
               className="h-14 w-14 flex-shrink-0 rounded-xl ring-1 ring-black/5 dark:ring-white/5"
             />
           ))}
-          {c.topProducts.length > 4 && (
-            <span className="font-mono text-xs text-muted-foreground">+{c.topProducts.length - 4}</span>
+          {c.topProducts.length > 3 && (
+            <span className="font-mono text-xs text-muted-foreground">+{c.topProducts.length - 3}</span>
           )}
-          {hasGmv && <span className="ml-auto"><ConfidenceMark value={c.metrics.gmvConfidence} /></span>}
+          {hasGmv && <span className="ml-auto flex-shrink-0"><ConfidenceMark value={c.metrics.gmvConfidence} /></span>}
         </div>
       )}
     </article>

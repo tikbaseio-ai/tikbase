@@ -175,7 +175,7 @@ export default function ProductDetailPage() {
       </Link>
 
       {loading && (
-        <div className="mt-2 grid gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" role="status" aria-label="Loading product">
+        <div className="mt-2 grid gap-8 lg:grid-cols-2" role="status" aria-label="Loading product">
           <Skeleton className="aspect-square w-full rounded-3xl" />
           <div className="space-y-4 pt-2">
             <Skeleton className="h-8 w-11/12 rounded-full" />
@@ -207,7 +207,7 @@ export default function ProductDetailPage() {
           {/* Hero. The product shot is the page: large and square, with the
               price as the headline beside it. On a phone it runs full width
               above the title. */}
-          <div className="mt-2 grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-12 mb-10">
+          <div className="mt-2 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12 mb-10">
             <Thumb
               src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
               fallbackSrc={p.image_url}
@@ -215,7 +215,7 @@ export default function ProductDetailPage() {
               priority
               className="w-full rounded-3xl shadow-lift ring-1 ring-black/5 dark:ring-white/5"
             />
-            <div className="min-w-0 md:pt-4">
+            <div className="min-w-0 lg:pt-4">
               <div className="flex flex-wrap items-center gap-2">
                 {p.niche_label && (
                   <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium text-muted-foreground">{p.niche_label}</span>
@@ -234,12 +234,12 @@ export default function ProductDetailPage() {
                   )
                 )}
               </div>
-              <h1 className="mt-3 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-foreground md:text-[32px]" data-testid="product-detail-title">{p.title}</h1>
+              <h1 className="mt-3 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-foreground lg:text-[32px]" data-testid="product-detail-title">{p.title}</h1>
 
               {/* Price is the headline figure. */}
               <div className="mt-5 flex items-end gap-3">
                 {p.sale_price != null && p.sale_price > 0 ? (
-                  <span className="font-mono text-[44px] font-bold leading-none tracking-[-0.035em] text-foreground md:text-[56px]">${p.sale_price.toFixed(2)}</span>
+                  <span className="font-mono text-[44px] font-bold leading-none tracking-[-0.035em] text-foreground lg:text-[56px]">${p.sale_price.toFixed(2)}</span>
                 ) : (
                   <NA reason="TikTok has not reported a price for this product" className="!text-sm !px-3 !py-1" />
                 )}
@@ -265,7 +265,7 @@ export default function ProductDetailPage() {
                 </div>
               </dl>
 
-              <div className="mt-6 flex items-center gap-3">
+              <div className="mt-6 flex flex-wrap items-center gap-3">
                 {p.product_url && (
                   <a
                     href={isPaid ? p.product_url : undefined}

@@ -21,32 +21,38 @@ the named-param form matches a single trailing segment.
 
 ## Design system
 
-- **Accent: violet `#a855f7`, and it lives in exactly one place** —
-  `--primary` in `client/src/index.css`. Never write a colour literal in a
-  component; there is no `text-[#...]` anywhere and the next rebrand should
-  stay a three-line change. Use `text-primary` / `bg-primary/10` /
-  `border-primary/30`, and `text-primary-bright` for small text sitting on a
-  primary tint (the accent at 65% lightness is 4.42:1 on its own 10% tint,
-  under the 4.5:1 floor; `--primary-bright` is the same hue at 72%).
-- `--primary-foreground` is near-black, measured: on the violet fill it reads
-  5.00:1 against white's 3.96:1.
-- **Type: IBM Plex Sans**, `IBM Plex Mono` for anything numeric. Every metric,
-  id, price, date and count is monospaced — columns of numbers must line up.
+One language, two themes (`.dark` on `<html>`, default follows the OS, stored choice
+wins; `lib/theme.tsx`). Tokens live in `client/src/index.css`.
+
+- **Accent: violet, set once per theme** (`--primary`, `--primary-bright`). Never
+  write a colour literal in a component. Use `text-primary-bright` for small text on
+  a primary tint, `text-on-media` for text on photos and video covers.
+- **Type:** the platform UI face (`-apple-system`, SF Pro, Inter, system-ui). Numbers
+  use the same face with tabular figures: the `font-mono` class is kept as the
+  "this is a number" marker and maps to the same family. Big headlines are tight
+  (`.display`, `.headline`, `.title-lg`), body is loose.
 - **No emojis.** Not in the UI, not in copy, not in commit messages.
-- Dark surface, `border-border` hairlines, `rounded-lg` cards, tabular density.
-  Match the page you are editing rather than introducing a new spacing scale.
-- The scale, after BB3: page shell `p-5 md:p-8`, table cells `py-3.5 px-4`
-  (headers `py-3`), cards `px-5 py-4`, section gap `mb-8`, grid gap `gap-4`.
-  Product thumbs are 56px in tables, avatars 44px in the leaderboard and 80-96px
-  on a profile.
-- Below `md`, the products and creators tables render as cards instead — a
-  twelve-column metrics table cannot be shrunk into 390px. The desktop tables
-  are `hidden md:block`; the card lists are `md:hidden`.
+- **Shape:** 16 to 24px radii (`rounded-xl` cards via `.surface`, `rounded-2xl`
+  sheets and tiles), pills for chips, buttons and search. Hairline borders plus
+  layered soft shadows (`shadow-soft`, `shadow-lift`, `shadow-float`).
+- **Chrome:** translucent blurred nav, sticky header and tab bar (`.glass`).
+  Spring motion through framer-motion, wrapped in `MotionRoot` so
+  `prefers-reduced-motion` is honoured.
+- **Pages:** page shell `px-5 md:px-8`, `PageHeader`, category `ChipRow`, `SortMenu`,
+  filters in a bottom sheet on phones (`FilterSheet`). Lists are image-first cards
+  (`ProductCard`, `VideoCard`); products have a list view at xl and up.
+- **Images:** always `Thumb` (fixed ratio, lazy, shimmer, designed placeholder when a
+  signed CDN url 403s) or `Face` for avatars. Never a raw `<img>` for catalogue art.
+- **Gates:** a free lock is a blurred, inert preview plus an upgrade card
+  (`LockedPreview` / `UpgradeCard`). Which features are gated is decided by the API.
+- Naming: the people in the leaderboard are **creators** ("Creators" in nav, "Top
+  Creators" on the page). "Affiliate" is only a metric (commission-label share).
 
 ## Numbers must not lie
 
-- An absent figure is an em dash `—`, **never `$0` or `0%`**. `$0` asserts the
-  thing sold nothing; a dash says we have no figure. Different claims.
+- An absent figure is `N/A` (the `NA` component, with a tooltip saying why), **never
+  `$0` or `0%`, and never a lone dash**. `$0` asserts the thing sold nothing; N/A says
+  we have no figure. Different claims.
 - Paid-only fields are **omitted from the response** for free callers, not
   zeroed or truncated. Tier comes from the bearer token via
   `api/_lib/resolve-tier.ts` — never from a query param. There is one copy; do not add another.

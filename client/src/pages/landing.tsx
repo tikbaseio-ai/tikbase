@@ -1,291 +1,285 @@
 import { Link } from 'wouter';
-import DataFreshness from '@/components/DataFreshness';
+import { motion } from 'framer-motion';
+import { Check, ChevronDown, ShoppingBag, Play, Users, BarChart3, Smartphone } from 'lucide-react';
+import { LogoMark } from '@/components/AppSidebar';
+import { SiteFooter } from '@/components/SiteShell';
+import { Reveal, SPRING_SOFT } from '@/components/Reveal';
+import { NICHES_NO_ALL } from '@/lib/supabase';
 
 function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 }
 
+const CATEGORY_COUNT = NICHES_NO_ALL.length;
+
+/** Screens are real renders of the app against sample data; the caption says so. */
+function Shot({ src, alt, w, h, className = '', priority = false, zoomPhone = true }: { src: string; alt: string; w: number; h: number; className?: string; priority?: boolean; zoomPhone?: boolean }) {
+  return (
+    <div className={`overflow-hidden rounded-2xl border border-border/80 bg-card shadow-float md:rounded-3xl ${className}`}>
+      {/* On a phone the wide screenshot is shown at 165% width, anchored left, so
+          the cards read at a legible size instead of a shrunken full screen. */}
+      <img
+        src={src}
+        alt={alt}
+        width={w}
+        height={h}
+        loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
+        className={`block h-auto ${zoomPhone ? 'w-[165%] max-w-none md:w-full md:max-w-full' : 'w-full'}`}
+      />
+    </div>
+  );
+}
+
+function Feature({
+  id, eyebrow, icon: Icon, title, body, bullets, shot, flip = false,
+}: {
+  id?: string; eyebrow: string; icon: typeof ShoppingBag; title: string; body: string; bullets: string[];
+  shot: React.ReactNode; flip?: boolean;
+}) {
+  return (
+    <section id={id} className="px-6 py-16 md:py-28">
+      <div className={`mx-auto grid max-w-6xl items-center gap-10 md:gap-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${flip ? 'lg:[&>*:first-child]:order-2' : ''}`}>
+        <Reveal>
+          <p className="eyebrow mb-4 flex items-center gap-2 text-primary-bright"><Icon size={14} />{eyebrow}</p>
+          <h2 className="headline text-foreground">{title}</h2>
+          <p className="mt-5 text-lg leading-relaxed text-muted-foreground">{body}</p>
+          <ul className="mt-6 space-y-3">
+            {bullets.map(b => (
+              <li key={b} className="flex gap-3 text-[15px] text-foreground/90">
+                <Check size={18} className="mt-0.5 flex-shrink-0 text-primary" />{b}
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+        <Reveal delay={0.08} y={28}>{shot}</Reveal>
+      </div>
+    </section>
+  );
+}
+
+const FAQ = [
+  {
+    q: 'How accurate is the sales data?',
+    a: 'Sales figures are estimates, and the app says which kind each one is. Where we hold daily snapshots of TikTok Shop’s sold counter, revenue comes from the change between snapshots and carries a violet dot (measured). Where we do not have enough history yet, it is modeled from video views and the category’s typical price and carries an amber dot (modeled), with an error band when we have one. Nothing here is a shop’s own payout data.',
+  },
+  {
+    q: 'How often is it updated?',
+    a: 'The catalogue and rankings are rebuilt on a nightly refresh when collection credits allow. It is not live or real-time. The footer shows the date of the last completed refresh.',
+  },
+  {
+    q: 'What do I get on the free plan?',
+    a: 'A real slice, not a teaser: the top 10 products and videos for the last 7 days, the top 5 creators, search across products, creators and shops, saved items, and the 7-day and 30-day sales estimates on every row. Pro adds the full lists, every category and timeframe, growth and sales charts, CSV export and video scripts.',
+  },
+  {
+    q: 'Can I look up a specific brand or creator?',
+    a: 'Yes. Search any product, creator or shop and open its page. Free shows the first three products, Pro shows the full catalogue. There are no alerts or watchlists yet. Saved keeps your own shortlist of products and videos.',
+  },
+  {
+    q: 'Can I export the data?',
+    a: 'Yes, on Pro. Any product view downloads as a CSV file.',
+  },
+  {
+    q: 'Can I cancel anytime?',
+    a: 'Yes. Cancel from the Billing page, or from your Apple account settings if you subscribed in the iPhone app. Signing up for the free plan needs no card.',
+  },
+  {
+    q: 'Where does the data come from?',
+    a: 'Publicly available TikTok Shop listings and videos. TikBase is independent and is not affiliated with TikTok.',
+  },
+];
+
 export default function LandingPage() {
   return (
-    <div
-      className="min-h-screen selection:bg-primary selection:text-primary-foreground"
-      style={{ backgroundColor: '#0e0e10', color: '#f9f5f8', fontFamily: "'Inter', sans-serif" }}
-    >
-      {/* TopNavBar */}
-      <nav className="fixed top-0 w-full z-50 bg-neutral-950/80 backdrop-blur-xl">
-        <div className="flex justify-between items-center px-8 h-20 max-w-7xl mx-auto w-full">
-          <div className="text-white font-black text-xl tracking-tighter">TikBase</div>
-          <div className="hidden md:flex items-center gap-8 font-['Space_Grotesk'] text-sm tracking-tight">
-            <button onClick={() => scrollTo('features')} className="text-primary font-bold transition-colors duration-300 bg-transparent border-none cursor-pointer">Features</button>
-            <button onClick={() => scrollTo('pricing')} className="text-neutral-400 hover:text-primary transition-colors duration-300 bg-transparent border-none cursor-pointer">Pricing</button>
-            <button onClick={() => scrollTo('faq')} className="text-neutral-400 hover:text-primary transition-colors duration-300 bg-transparent border-none cursor-pointer">FAQ</button>
+    <div className="min-h-[100dvh] bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
+      {/* Nav */}
+      <nav className="glass glass-hairline fixed inset-x-0 top-0 z-50 border-b pt-[env(safe-area-inset-top)]" aria-label="Site">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 md:h-16 md:px-6">
+          <Link href="/" className="flex min-h-11 items-center gap-2.5 no-underline">
+            <LogoMark className="h-7 w-7 text-xs" />
+            <span className="text-[17px] font-semibold tracking-tight text-foreground">TikBase</span>
+          </Link>
+          <div className="hidden items-center gap-8 text-sm md:flex">
+            {[['features', 'Features'], ['pricing', 'Pricing'], ['faq', 'FAQ']].map(([id, label]) => (
+              <button key={id} onClick={() => scrollTo(id)} className="min-h-11 cursor-pointer border-none bg-transparent text-muted-foreground transition-colors hover:text-foreground">{label}</button>
+            ))}
           </div>
-          <div className="flex items-center gap-4">
-            <Link href="/login" className="inline-flex items-center min-h-11 px-2 text-neutral-400 font-['Space_Grotesk'] text-sm hover:text-primary transition-colors duration-300 no-underline">Log in</Link>
-            <Link href="/signup" className="bg-primary text-primary-foreground px-6 h-11 inline-flex items-center rounded-full font-['Space_Grotesk'] text-sm font-bold hover:brightness-110 active:scale-95 transition-all no-underline">Start Free</Link>
+          <div className="flex items-center gap-1.5">
+            <Link href="/login" className="inline-flex min-h-11 items-center px-3 text-sm text-muted-foreground no-underline transition-colors hover:text-foreground">Log in</Link>
+            <Link href="/signup" className="inline-flex h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground no-underline shadow-soft transition-transform duration-200 ease-spring active:scale-[0.97]">Start free</Link>
           </div>
         </div>
       </nav>
 
-      <main className="pt-20">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden px-8 pt-24 pb-12 md:pt-32 md:pb-24">
-          <div className="max-w-7xl mx-auto flex flex-col items-center text-center">
-            <h1 className="font-['Space_Grotesk'] text-5xl md:text-7xl font-bold tracking-tight mb-8 max-w-4xl" style={{ lineHeight: 1.05 }}>
-              TikTok Shop research, in one login.
-            </h1>
-            {/* Published list prices, checked 2026-11-12 while logged in, US.
-                Kalodata Starter is $59.90/mo billed monthly ($49.92/mo yearly);
-                the figure here is the monthly list price. FastMoss Basic is
-                $49/mo after a lower first month. */}
-            <p className="text-[#adaaad] text-lg md:text-xl max-w-2xl mb-6 leading-relaxed" style={{ fontFamily: "'Inter', sans-serif" }}>
-              Kalodata Starter is <span className="text-white font-semibold">$59.90/mo</span>. FastMoss starts at <span className="text-white font-semibold">$49/mo</span>. TikBase Pro is <span className="text-white font-semibold">$44.99</span>, and the catalogue is rebuilt once a night.
-            </p>
-            <div className="mb-3">
-              <DataFreshness tone="marketing" />
-            </div>
-            <p className="font-['IBM_Plex_Mono'] text-sm text-[#767577] mb-12">
-              Top 10 free — no card required
-            </p>
-            <div className="flex flex-col items-center gap-4">
-              <Link href="/signup" className="bg-primary text-primary-foreground px-10 py-5 rounded-full font-['Space_Grotesk'] text-lg font-bold hover:brightness-110 active:scale-95 transition-all no-underline inline-block" style={{ boxShadow: '0 0 40px rgba(221,255,175,0.15)' }}>
-                {/* Said "Start Your 7-Day Free Trial". There is no trial: nothing in
-                    api/create-checkout-session.ts sets one, so Pro is charged the day
-                    it is bought. What is true is that signing up is free, with no card. */}
-                Start Free
-              </Link>
-              <span className="font-['IBM_Plex_Mono'] text-xs text-[#767577] tracking-wider">$44.99/mo · Cancel anytime</span>
-            </div>
-            <div className="relative w-full max-w-6xl mx-auto mt-16" style={{ perspective: '1000px' }}>
-              <div className="absolute -inset-10 bg-primary/20 blur-[120px] rounded-full -z-10" />
-              {/* A real screenshot of the running app, captured from production.
-                  The old hero was a rendered mock with a lime glow baked into
-                  the raster — it survived the repaint and contradicted it. */}
-              <div className="relative rounded-lg overflow-hidden transform shadow-2xl border border-[#48474a]/20">
-                <img
-                  alt="TikBase Top Products — ranked by revenue, with Opportunity badges"
-                  className="w-full aspect-[16/10] object-cover object-top"
-                  src="/shot-products.jpg"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0e0e10] via-transparent to-transparent opacity-40" />
-              </div>
-            </div>
+      <main>
+        {/* Hero */}
+        <section className="relative overflow-hidden px-6 pb-8 pt-32 md:pb-16 md:pt-44">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-gradient-to-b from-primary/12 via-primary/[0.04] to-transparent" aria-hidden="true" />
+          <div className="relative mx-auto flex max-w-6xl flex-col items-center text-center">
+            <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_SOFT} className="eyebrow mb-5">TikTok Shop research for affiliates</motion.p>
+            <motion.h1 initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SOFT, delay: 0.05 }} className="display max-w-4xl text-balance text-foreground">
+              See what is selling.<br />Then sell it.
+            </motion.h1>
+            <motion.p initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SOFT, delay: 0.12 }} className="mt-6 max-w-2xl text-xl leading-relaxed text-muted-foreground">
+              Products, creators and videos in one clean place. Rankings are rebuilt every night, so you start the day with a fresh list.
+            </motion.p>
+            <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SOFT, delay: 0.2 }} className="mt-9 flex flex-col items-center gap-3">
+              <Link href="/signup" className="inline-flex h-14 items-center rounded-full bg-primary px-10 text-lg font-semibold text-primary-foreground no-underline shadow-lift transition-transform duration-200 ease-spring hover:scale-[1.02] active:scale-[0.97]">Start free</Link>
+              <span className="font-mono text-sm text-muted-foreground">Pro is $44.99/mo</span>
+            </motion.div>
+            <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SOFT, delay: 0.3 }} className="relative mt-14 w-full max-w-5xl md:mt-20">
+              <div className="absolute -inset-x-10 -bottom-10 top-10 -z-10 rounded-full bg-primary/15 blur-[100px]" aria-hidden="true" />
+              <Shot src="/marketing/hero-products.webp" alt="The TikBase Top Products grid: large product photos with price, sales this week and a growth chip" w={1600} h={1069} priority zoomPhone={false} className="hidden md:block" />
+              <Shot src="/marketing/phone-products.webp" alt="TikBase on a phone: two columns of product cards with price and sales this week" w={780} h={1200} priority zoomPhone={false} className="mx-auto w-[78%] max-w-[300px] md:hidden" />
+            </motion.div>
+            <p className="mt-4 text-xs text-muted-foreground">Screens in this page show sample data.</p>
           </div>
         </section>
 
-        {/* Entry prices, side by side. Not a sum: Kalodata and FastMoss are
+        {/* Prices side by side. Not a sum: Kalodata and FastMoss are
             alternatives, and adding them would describe a bill nobody pays.
             Checked 2026-11-12, logged in, US. Kalodata Starter is $59.90/mo
             billed monthly. FastMoss Basic is $49/mo after a lower first month. */}
-        <section className="py-16 border-y border-[#48474a]/10" style={{ backgroundColor: '#131315' }}>
-          <div className="max-w-3xl mx-auto px-8">
-            <div className="rounded-xl border border-[#48474a]/20 overflow-hidden">
-              <div className="grid grid-cols-2 text-sm">
-                <div className="px-5 py-4 border-b border-r border-[#48474a]/15 text-[#767577] font-['IBM_Plex_Mono'] text-xs uppercase tracking-wider">Entry plan</div>
-                <div className="px-5 py-4 border-b border-[#48474a]/15 text-[#767577] font-['IBM_Plex_Mono'] text-xs uppercase tracking-wider text-right">Monthly</div>
-
-                <div className="px-5 py-4 border-b border-r border-[#48474a]/15 text-[#adaaad]">Kalodata Starter</div>
-                <div className="px-5 py-4 border-b border-[#48474a]/15 font-['IBM_Plex_Mono'] text-right">$59.90</div>
-
-                <div className="px-5 py-4 border-b border-r border-[#48474a]/15 text-[#adaaad]">FastMoss Basic</div>
-                <div className="px-5 py-4 border-b border-[#48474a]/15 font-['IBM_Plex_Mono'] text-right">$49</div>
-
-                <div className="px-5 py-4 border-r border-[#48474a]/15 text-white font-semibold">TikBase Pro</div>
-                <div className="px-5 py-4 font-['IBM_Plex_Mono'] text-primary font-bold text-right">$44.99</div>
-              </div>
+        <section className="px-6 py-16 md:py-24" aria-labelledby="price-heading">
+          <div className="mx-auto max-w-5xl text-center">
+            <h2 id="price-heading" className="headline">The same research, for less.</h2>
+            <p className="mx-auto mt-4 max-w-xl text-lg text-muted-foreground">Entry plans, side by side. These are alternatives, not a combined bill.</p>
+            <div className="mt-12 grid gap-4 md:grid-cols-3" data-testid="landing-comparison">
+              {[
+                { name: 'Kalodata Starter', price: '$59.90', note: 'per month, billed monthly' },
+                { name: 'FastMoss Basic', price: '$49', note: 'per month, after a lower first month' },
+                { name: 'TikBase Pro', price: '$44.99', note: 'per month, free plan available', hero: true },
+              ].map(c => (
+                <div key={c.name} className={`rounded-3xl p-8 text-left ${c.hero ? 'border-2 border-primary/60 bg-card shadow-lift' : 'surface'}`}>
+                  <p className={`text-sm font-medium ${c.hero ? 'text-primary-bright' : 'text-muted-foreground'}`}>{c.name}</p>
+                  <p className={`num-xl mt-4 ${c.hero ? 'text-foreground' : 'text-foreground/80'}`}>{c.price}<span className="ml-1 text-base font-medium text-muted-foreground">/mo</span></p>
+                  <p className="mt-2 text-sm text-muted-foreground">{c.note}</p>
+                </div>
+              ))}
             </div>
-            <p className="text-center text-[#767577] text-xs mt-4 font-['IBM_Plex_Mono']">
-              Published list prices, checked 2026-11-12. Kalodata Starter is $59.90/mo billed monthly. FastMoss Basic is $49/mo after a lower first month.
-            </p>
+            <p className="mt-5 text-xs text-muted-foreground">Published list prices, checked 2026-11-12. Kalodata Starter is $59.90/mo billed monthly. FastMoss Basic is $49/mo after a lower first month.</p>
           </div>
         </section>
 
-        {/* Feature Highlights (Bento Grid) */}
-        <section id="features" className="py-32 px-8">
-          <div className="max-w-7xl mx-auto">
-            <div className="mb-20">
-              <h2 className="font-['Space_Grotesk'] text-4xl md:text-5xl font-bold mb-6">Everything you need to find your next viral product</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-              <div className="md:col-span-2 bg-[#19191c] rounded-lg p-10 hover:bg-[#2c2c2f] transition-colors group">
-                <span className="material-symbols-outlined text-primary text-4xl mb-8 block">trending_up</span>
-                <h3 className="font-['Space_Grotesk'] text-2xl font-bold mb-4 text-white">Top Products Leaderboard</h3>
-                <p className="text-[#adaaad] leading-relaxed">Instantly access the highest converting TikTok Shop items across every category.</p>
-              </div>
-              <div className="md:col-span-2 bg-[#19191c] rounded-lg p-10 hover:bg-[#2c2c2f] transition-colors group">
-                <span className="material-symbols-outlined text-primary text-4xl mb-8 block">play_circle</span>
-                <h3 className="font-['Space_Grotesk'] text-2xl font-bold mb-4 text-white">Viral Video Rankings</h3>
-                <p className="text-[#adaaad] leading-relaxed">Analyze the hooks and structures of videos that are actually generating sales.</p>
-              </div>
-              <div className="md:col-span-1 bg-[#19191c] rounded-lg p-8 hover:bg-[#2c2c2f] transition-colors">
-                <span className="material-symbols-outlined text-primary text-3xl mb-6 block">bolt</span>
-                <h3 className="font-['Space_Grotesk'] text-xl font-bold mb-3 text-white">Refreshed Every Night</h3>
-                <p className="text-[#adaaad] text-sm leading-relaxed">Snapshots and rankings are rebuilt once a night. The pages read that cache.</p>
-              </div>
-              <div className="md:col-span-3 bg-[#19191c] rounded-lg p-8 hover:bg-[#2c2c2f] transition-colors flex flex-col md:flex-row items-start md:items-center gap-4 md:gap-8">
-                <div className="flex-shrink-0">
-                  <span className="material-symbols-outlined text-primary text-4xl">category</span>
-                </div>
-                <div>
-                  <h3 className="font-['Space_Grotesk'] text-xl font-bold mb-2 text-white">18 Niches Covered</h3>
-                  <p className="text-[#adaaad] text-sm leading-relaxed">From beauty to tech gadgets, we track everything so you don't have to.</p>
-                </div>
-                <div className="hidden md:flex ml-auto font-['IBM_Plex_Mono'] text-primary text-3xl font-bold">18</div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Dashboard Preview Side-by-Side */}
-        <section className="py-32 px-8" style={{ backgroundColor: '#131315' }}>
-          <div className="max-w-7xl mx-auto">
-            <div className="mb-16">
-              <h2 className="font-['Space_Grotesk'] text-4xl md:text-5xl font-bold max-w-xl">Built for creators who take TikTok Shop seriously</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="rounded-lg overflow-hidden bg-[#19191c] shadow-xl">
-                <img
-                  alt="TikBase Videos Dashboard"
-                  className="w-full h-full object-cover"
-                  src="/shot-leaderboard.jpg"
-                />
-              </div>
-              <div className="rounded-lg overflow-hidden bg-[#19191c] shadow-xl">
-                <img
-                  alt="TikBase Products Dashboard"
-                  className="w-full h-full object-cover"
-                  src="/shot-product-detail.jpg"
-                />
-              </div>
-            </div>
+        <div id="features" />
+        <Feature
+          eyebrow="Products" icon={ShoppingBag}
+          title="Every product, as a picture first."
+          body="A clean grid of what is selling, with the price, this week's sales and the growth trend on every card. Switch to the table when you want every column."
+          bullets={['Sales this week and this month on every card', 'Opportunity badges: proven demand, few creators', `${CATEGORY_COUNT} categories as one swipe of chips`]}
+          shot={<Shot src="/marketing/products.webp" alt="Product grid with category chips, sort menu and sales figures" w={1400} h={1000} />}
+        />
+        <div className="bg-secondary/50">
+          <Feature
+            flip
+            eyebrow="Videos" icon={Play}
+            title="The videos doing the work."
+            body="A tall, TikTok-style wall of the most-viewed videos selling a product, with views and views per day on the cover. Tap one for the creator and the product behind it."
+            bullets={['Ranked by views, with views per day when available', 'Open any video for the creator and product', 'Save the ones worth copying']}
+            shot={<Shot src="/marketing/videos.webp" alt="A wall of vertical video covers with view counts" w={1400} h={1000} />}
+          />
+        </div>
+        <Feature
+          eyebrow="Product pages" icon={BarChart3}
+          title="One product, the whole story."
+          body="A big photo, the price, the numbers that matter, a daily sales chart, who is promoting it and the videos that are working."
+          bullets={['Estimated 30-day sales, labeled measured or modeled', 'Daily units sold chart and growth against the prior period', 'Top creators and top videos for the product']}
+          shot={<Shot src="/marketing/product-detail.webp" alt="A product page with a large photo, price, key stats and a daily sales chart" w={1400} h={1000} />}
+        />
+        <div className="bg-secondary/50">
+          <Feature
+            flip
+            eyebrow="Creators" icon={Users}
+            title="Know who moves what."
+            body="A leaderboard of creators ranked by modeled sales influence, with the products they promote shown as pictures. It is an attribution model, and the app says so."
+            bullets={['Modeled GMV with a measured-share indicator', 'The products each creator promotes, at a glance', 'Open any creator for their products and top videos']}
+            shot={<Shot src="/marketing/creators.webp" alt="Creator leaderboard cards with modeled sales and product thumbnails" w={1400} h={1000} />}
+          />
+        </div>
+        <section className="px-6 py-16 md:py-28">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 lg:grid-cols-2">
+            <Reveal className="lg:pl-8">
+              <p className="eyebrow mb-4 flex items-center gap-2 text-primary-bright"><Smartphone size={14} />On your phone</p>
+              <h2 className="headline">Built for the thumb.</h2>
+              <p className="mt-5 text-lg leading-relaxed text-muted-foreground">A tab bar at the bottom, a search bar that stays put, chips you swipe, and filters in a sheet. It works the way the apps you already use do.</p>
+              <ul className="mt-6 space-y-3">
+                {['Two-column product cards with big photos', 'Filters in a bottom sheet', 'Light and dark, following your device'].map(b => (
+                  <li key={b} className="flex gap-3 text-[15px] text-foreground/90"><Check size={18} className="mt-0.5 flex-shrink-0 text-primary" />{b}</li>
+                ))}
+              </ul>
+            </Reveal>
+            <Reveal delay={0.08} y={28} className="flex justify-center gap-4 md:gap-6">
+              <Shot src="/marketing/phone-products.webp" alt="TikBase on a phone: product cards in two columns with a tab bar" w={780} h={1200} zoomPhone={false} className="w-[46%] max-w-[260px]" />
+              <Shot src="/marketing/phone-videos.webp" alt="TikBase on a phone: vertical video covers" w={780} h={1200} zoomPhone={false} className="mt-10 w-[46%] max-w-[260px]" />
+            </Reveal>
           </div>
         </section>
 
         {/* Pricing */}
-        <section id="pricing" className="py-32 px-8">
-          <div className="max-w-7xl mx-auto text-center mb-20">
-            <h2 className="font-['Space_Grotesk'] text-4xl md:text-5xl font-bold mb-4">Simple pricing. No hidden fees.</h2>
-            <p className="text-[#adaaad]" style={{ fontFamily: "'Inter', sans-serif" }}>Choose the plan that fits your creator journey.</p>
-          </div>
-          <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-            {/* Free Plan */}
-            <div className="bg-[#19191c] rounded-lg p-12 flex flex-col border border-[#48474a]/10">
-              <span className="font-['Space_Grotesk'] text-xl font-bold mb-2">Free</span>
-              <div className="flex items-baseline gap-1 mb-8">
-                <span className="font-['IBM_Plex_Mono'] text-4xl font-bold">$0</span>
-                <span className="text-[#adaaad] text-sm">/mo</span>
-              </div>
-              <ul className="space-y-4 mb-12 text-left list-none p-0">
-                <li className="flex items-center gap-3 text-sm text-[#adaaad]">
-                  <span className="material-symbols-outlined text-primary text-lg">check</span>
-                  Today’s top 10 products
-                </li>
-                <li className="flex items-center gap-3 text-sm text-[#adaaad]">
-                  <span className="material-symbols-outlined text-primary text-lg">check</span>
-                  Product, creator and brand search
-                </li>
-                <li className="flex items-center gap-3 text-sm text-[#adaaad] opacity-50">
-                  <span className="material-symbols-outlined text-lg">close</span>
-                  Daily Sales Data
-                </li>
-              </ul>
-              <Link href="/signup" className="mt-auto w-full py-4 rounded-full border border-[#48474a] text-white font-['Space_Grotesk'] font-bold hover:bg-[#262528] transition-colors text-center no-underline inline-block">
-                Get Started
-              </Link>
+        <section id="pricing" className="bg-secondary/50 px-6 py-20 md:py-28">
+          <div className="mx-auto max-w-5xl">
+            <div className="mb-14 text-center">
+              <h2 className="headline">Start free. Upgrade when you are ready.</h2>
+              <p className="mt-4 text-lg text-muted-foreground">No card to sign up. Cancel Pro any time.</p>
             </div>
-            {/* Pro Plan */}
-            <div className="bg-[#19191c] rounded-lg p-12 flex flex-col relative border-2 border-primary" style={{ boxShadow: '0 0 50px rgba(221,255,175,0.1)' }}>
-              <div className="absolute -top-4 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground px-4 py-1 rounded-full text-[10px] uppercase tracking-widest font-bold">
-                Most Popular
+            <div className="mx-auto grid max-w-4xl gap-5 md:grid-cols-2">
+              <div className="surface flex flex-col rounded-3xl p-8 md:p-10">
+                <p className="text-xl font-semibold">Free</p>
+                <p className="num-xl mt-4">$0<span className="ml-1 text-base font-medium text-muted-foreground">/mo</span></p>
+                <ul className="mb-10 mt-8 space-y-3.5 text-[15px]">
+                  {['Top 10 products and videos, last 7 days', 'Top 5 creators', '7-day and 30-day sales estimates', 'Search products, creators and shops', 'Saved products and videos'].map(t => (
+                    <li key={t} className="flex gap-3"><Check size={18} className="mt-0.5 flex-shrink-0 text-primary" />{t}</li>
+                  ))}
+                </ul>
+                <Link href="/signup" className="mt-auto inline-flex h-12 items-center justify-center rounded-full border border-border text-[15px] font-semibold text-foreground no-underline transition-colors hover:bg-secondary">Start free</Link>
               </div>
-              <span className="font-['Space_Grotesk'] text-xl font-bold mb-2">Pro</span>
-              <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 mb-8">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-['IBM_Plex_Mono'] text-4xl font-bold text-white">$44.99</span>
-                  <span className="text-[#adaaad] text-sm">/mo</span>
-                </div>
-                <div className="bg-primary/10 border border-primary/20 px-3 py-1.5 rounded-full">
-                  <span className="text-primary font-bold text-[13px] font-['Space_Grotesk'] tracking-tight whitespace-nowrap">$31.49/mo (billed yearly) — Save 30%</span>
-                </div>
+              <div className="relative flex flex-col rounded-3xl border-2 border-primary/60 bg-card p-8 shadow-lift md:p-10">
+                <span className="absolute -top-3 left-8 rounded-full bg-primary px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-foreground">Most popular</span>
+                <p className="text-xl font-semibold">Pro</p>
+                <p className="num-xl mt-4 text-primary-bright">$44.99<span className="ml-1 text-base font-medium text-muted-foreground">/mo</span></p>
+                <p className="mt-1 text-sm text-muted-foreground">or $31.49/mo billed yearly, save 30%</p>
+                <ul className="mb-10 mt-8 space-y-3.5 text-[15px]">
+                  {[`Top 400 products per category, all ${CATEGORY_COUNT} categories`, 'Every timeframe, 7 days to 1 year', 'Growth, trends and daily sales charts', 'CSV export of any view', 'Full creator, brand and product pages', 'Video scripts'].map(t => (
+                    <li key={t} className="flex gap-3"><Check size={18} className="mt-0.5 flex-shrink-0 text-primary" />{t}</li>
+                  ))}
+                </ul>
+                <Link href="/signup" className="mt-auto inline-flex h-12 items-center justify-center rounded-full bg-primary text-[15px] font-semibold text-primary-foreground no-underline shadow-soft transition-transform duration-200 ease-spring active:scale-[0.98]">Start free</Link>
+                <p className="mt-3 text-center text-xs text-muted-foreground">Upgrade to Pro from inside the app.</p>
               </div>
-              <ul className="space-y-4 mb-12 text-left list-none p-0">
-                <li className="flex items-center gap-3 text-sm">
-                  <span className="material-symbols-outlined text-primary text-lg">check</span>
-                  Unlimited Product Access
-                </li>
-                <li className="flex items-center gap-3 text-sm">
-                  <span className="material-symbols-outlined text-primary text-lg">check</span>
-                  Full Video Hooks Library
-                </li>
-                <li className="flex items-center gap-3 text-sm">
-                  <span className="material-symbols-outlined text-primary text-lg">check</span>
-                  Daily Sales Tracker
-                </li>
-                <li className="flex items-center gap-3 text-sm">
-                  <span className="material-symbols-outlined text-primary text-lg">check</span>
-                  Priority Niche Support
-                </li>
-              </ul>
-              <Link href="/signup" className="mt-auto w-full py-4 rounded-full bg-primary text-primary-foreground font-['Space_Grotesk'] font-bold hover:brightness-110 active:scale-95 transition-all text-center no-underline inline-block">
-                Start Free, Upgrade Anytime
-              </Link>
             </div>
           </div>
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="py-32 px-8" style={{ backgroundColor: '#131315' }}>
-          <div className="max-w-3xl mx-auto">
-            <h2 className="font-['Space_Grotesk'] text-4xl font-bold mb-16 text-center">Frequently Asked Questions</h2>
-            <div className="space-y-4">
-              {[
-                'How accurate is the sales data?',
-                'Can I track specific competitors?',
-                'How often is the product list updated?',
-                'Is there a community for TikBase users?',
-                'Can I cancel my subscription anytime?',
-                'Do you provide video editing templates?',
-              ].map((q, i) => (
-                <div key={i} className="bg-[#19191c] rounded-lg p-6">
-                  <button className="flex justify-between items-center w-full text-left font-['Space_Grotesk'] font-bold text-lg bg-transparent border-none text-[#f9f5f8] cursor-pointer">
-                    <span>{q}</span>
-                    <span className="material-symbols-outlined">expand_more</span>
-                  </button>
-                </div>
+        <section id="faq" className="px-6 py-20 md:py-28">
+          <div className="mx-auto max-w-3xl">
+            <h2 className="headline mb-12 text-center">Questions, answered.</h2>
+            <div className="surface divide-y divide-border overflow-hidden rounded-3xl">
+              {FAQ.map(item => (
+                <details key={item.q} className="group px-6 py-1 md:px-8">
+                  <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 text-left text-[17px] font-semibold tracking-tight [&::-webkit-details-marker]:hidden">
+                    {item.q}
+                    <ChevronDown size={20} className="flex-shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-180" />
+                  </summary>
+                  <p className="pb-6 pr-8 text-[15px] leading-relaxed text-muted-foreground">{item.a}</p>
+                </details>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Final CTA */}
-        <section className="py-32 px-8">
-          <div className="max-w-5xl mx-auto bg-primary rounded-lg p-16 md:p-24 text-center relative overflow-hidden">
-            <div className="relative z-10">
-              <h2 className="font-['Space_Grotesk'] text-4xl md:text-6xl font-bold text-primary-foreground mb-8 tracking-tight">Stop guessing. Start promoting winners.</h2>
-              <Link href="/signup" className="bg-[#0e0e10] text-[#f9f5f8] px-12 py-5 rounded-full font-['Space_Grotesk'] text-xl font-bold hover:opacity-90 transition-opacity active:scale-95 no-underline inline-block">
-                Get Started Now
-              </Link>
-            </div>
-            <div className="absolute top-0 right-0 w-64 h-64 bg-primary-foreground/10 rounded-full blur-3xl -mr-32 -mt-32" />
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-primary-foreground/10 rounded-full blur-3xl -ml-32 -mb-32" />
+        {/* Closing */}
+        <section className="px-6 pb-24 md:pb-32">
+          <div className="relative mx-auto max-w-5xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-primary/90 to-primary px-8 py-16 text-center md:py-24">
+            <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-on-media/15 blur-3xl" aria-hidden="true" />
+            <h2 className="headline relative text-primary-foreground">Start with what is already selling.</h2>
+            <Link href="/signup" className="relative mt-8 inline-flex h-14 items-center rounded-full bg-background px-10 text-lg font-semibold text-foreground no-underline shadow-lift transition-transform duration-200 ease-spring hover:scale-[1.02] active:scale-[0.97]">Start free</Link>
+            <p className="relative mt-3 font-mono text-sm text-primary-foreground/80">Pro is $44.99/mo</p>
           </div>
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="bg-neutral-950">
-        <div className="flex flex-col md:flex-row justify-between items-center max-w-7xl mx-auto gap-6 w-full py-12 px-8">
-          <div className="text-white font-black text-lg">TikBase</div>
-          <div className="flex gap-6 font-['IBM_Plex_Mono'] text-xs uppercase tracking-widest">
-            <a className="inline-flex items-center min-h-11 text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Terms</a>
-            <a className="inline-flex items-center min-h-11 text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Privacy</a>
-            <a className="inline-flex items-center min-h-11 text-neutral-500 hover:text-white transition-colors opacity-80 hover:opacity-100" href="#">Contact</a>
-          </div>
-          <div className="font-['IBM_Plex_Mono'] text-xs uppercase tracking-widest text-neutral-500">
-            2026 TikBase
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

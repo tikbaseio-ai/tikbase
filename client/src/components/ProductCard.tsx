@@ -139,7 +139,7 @@ export function ProductCard({
               <button
                 type="button"
                 onClick={onLockedGrowth}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-secondary px-2.5 text-[11px] font-semibold text-muted-foreground"
+                className="relative inline-flex h-7 items-center gap-1 rounded-full bg-secondary px-2.5 text-[11px] font-semibold text-muted-foreground before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
                 aria-label="Unlock growth"
               >
                 <Lock size={10} /> Growth

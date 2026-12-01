@@ -86,7 +86,7 @@ export default function SettingsPage() {
           <div>
             <dt className="text-xs font-medium text-muted-foreground mb-1">Email</dt>
             <dd className="text-sm font-mono text-foreground break-all" data-testid="account-email">
-              {email || '—'}
+              {email || 'Not available'}
             </dd>
           </div>
           <div>

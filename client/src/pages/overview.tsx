@@ -151,7 +151,7 @@ export default function OverviewPage() {
                               // a number does not look more solid here than it
                               // does there.
                               <span className="inline-flex items-center justify-end gap-1.5">
-                                <ConfidenceDot hasRealDelta={m.hasRealDelta} hasRealPrice={m.hasRealPrice} />
+                                <ConfidenceDot hasRealDelta={m.hasRealDelta} hasRealPrice={m.hasRealPrice} errorBandPct={m.errorBandPct} />
                                 <span className="font-mono text-xs font-semibold text-primary">{!m.hasRealPrice ? '≈ ' : ''}{formatRevenue(m.estRevenue!)}</span>
                               </span>
                             ) : (

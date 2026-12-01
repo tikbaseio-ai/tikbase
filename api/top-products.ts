@@ -13,6 +13,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
+import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
+import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
 
 interface CachedResult {
   products: any[];
@@ -95,7 +97,7 @@ function firstSeenDaysActive(product: any, snapshots: any[], now: Date): number 
 // of the requested window; beyond it we fall through to the estimator.
 const MAX_SPAN_RATIO = 1.5;
 
-function calculateSnapshotDelta(
+export function calculateSnapshotDelta(
   snapshots: any[],
   periodDays: number,
 ): number | null {
@@ -173,7 +175,7 @@ interface ViewStats {
   videoCount: number;
 }
 
-function estimateProductMetrics(
+export function estimateProductMetrics(
   product: any,
   videos: any[],
   periodDays: number,
@@ -181,6 +183,7 @@ function estimateProductMetrics(
   snapshots: any[],
   stats: ViewStats | undefined,
   viewsUnknown = false,
+  calibration: CalibrationArtifact | null = FITTED_CALIBRATION,
 ) {
   const now = new Date();
   const daysActive = firstSeenDaysActive(product, snapshots, now);
@@ -224,6 +227,12 @@ function estimateProductMetrics(
 
   let estPeriodUnitsSold: number;
   let hasRealDelta = false;
+  // Which model produced a modeled figure, and the fitted holdout error that
+  // applies to it. The band is only ever set when the unit count IS the fitted
+  // rate times views, uncapped; a number shaped by any other term has no
+  // measured error and must not borrow one.
+  let estimateBasis: 'measured' | 'calibrated' | 'heuristic' = 'heuristic';
+  let errorBandPct: number | null = null;
 
   // Prefer real day-over-day sales from snapshots FIRST — a product can be a
   // top seller in the window without a fresh viral video, so this is checked
@@ -233,6 +242,7 @@ function estimateProductMetrics(
   if (exactDelta != null && exactDelta >= 0) {
     estPeriodUnitsSold = exactDelta;
     hasRealDelta = true;
+    estimateBasis = 'measured';
   } else if (periodViews === 0) {
     // No measured sales delta and no recent attention → nothing to estimate.
     estPeriodUnitsSold = 0;
@@ -253,40 +263,6 @@ function estimateProductMetrics(
       }
     }
 
-    // Conversion rate estimation
-    let impliedRate =
-      totalViews > 10000 && soldCount > 10
-        ? Math.max(0.0005, Math.min(0.08, soldCount / totalViews))
-        : periodViews > 10000000
-          ? 0.0008
-          : periodViews > 1000000
-            ? 0.0015
-            : periodViews > 100000
-              ? 0.003
-              : periodViews > 10000
-                ? 0.005
-                : 0.008;
-
-    const recency =
-      periodDays <= 7
-        ? 1.5
-        : periodDays <= 14
-          ? 1.3
-          : periodDays <= 30
-            ? 1.15
-            : 1.0;
-
-    let velocityEstimate = Math.round(periodViews * impliedRate * recency);
-    const expectedRatio = Math.min(1, periodDays / 365);
-    const velocityRatio =
-      totalViews > 0 ? periodViews / totalViews : 0;
-    const momentum = Math.min(5, velocityRatio / expectedRatio);
-    if (momentum > 1) {
-      velocityEstimate = Math.round(
-        velocityEstimate * Math.min(momentum, 2.5),
-      );
-    }
-
     const maxFraction =
       periodDays <= 7
         ? 0.15
@@ -297,25 +273,83 @@ function estimateProductMetrics(
             : periodDays <= 90
               ? 0.65
               : 0.85;
-    velocityEstimate = Math.min(
-      velocityEstimate,
-      Math.round(soldCount * maxFraction),
-    );
 
-    let simpleVelocity =
-      totalViews > 0
-        ? Math.round(soldCount * (periodViews / totalViews) * recency)
-        : 0;
-    simpleVelocity = Math.min(
-      simpleVelocity,
-      Math.round(soldCount * maxFraction),
-    );
+    // A fitted rate (api/_lib/revenue-calibration.ts) replaces the hardcoded
+    // rates below when one covers this product. It was fitted on in-window
+    // units per in-window view, so recency and momentum are already inside it
+    // and are not applied on top. A scaled measured delta still wins if larger.
+    const fitted = calibratedUnits(calibration, {
+      niche: product.niche_slug ?? null,
+      price: hasRealPrice ? price : null,
+      periodViews,
+    });
 
-    estPeriodUnitsSold = Math.max(
-      scaledFromShorter || 0,
-      velocityEstimate,
-      simpleVelocity,
-    );
+    if (fitted) {
+      const cap = Math.round(soldCount * maxFraction);
+      const capped = Math.min(fitted.units, cap);
+      estPeriodUnitsSold = Math.max(scaledFromShorter || 0, capped);
+      if (
+        capped > 0 && capped === fitted.units && capped >= (scaledFromShorter || 0) &&
+        calibration?.errorPct != null
+      ) {
+        errorBandPct = calibration.errorPct;
+      }
+      estimateBasis = 'calibrated';
+    } else {
+      // Conversion rate estimation
+      let impliedRate =
+        totalViews > 10000 && soldCount > 10
+          ? Math.max(0.0005, Math.min(0.08, soldCount / totalViews))
+          : periodViews > 10000000
+            ? 0.0008
+            : periodViews > 1000000
+              ? 0.0015
+              : periodViews > 100000
+                ? 0.003
+                : periodViews > 10000
+                  ? 0.005
+                  : 0.008;
+
+      const recency =
+        periodDays <= 7
+          ? 1.5
+          : periodDays <= 14
+            ? 1.3
+            : periodDays <= 30
+              ? 1.15
+              : 1.0;
+
+      let velocityEstimate = Math.round(periodViews * impliedRate * recency);
+      const expectedRatio = Math.min(1, periodDays / 365);
+      const velocityRatio =
+        totalViews > 0 ? periodViews / totalViews : 0;
+      const momentum = Math.min(5, velocityRatio / expectedRatio);
+      if (momentum > 1) {
+        velocityEstimate = Math.round(
+          velocityEstimate * Math.min(momentum, 2.5),
+        );
+      }
+
+      velocityEstimate = Math.min(
+        velocityEstimate,
+        Math.round(soldCount * maxFraction),
+      );
+
+      let simpleVelocity =
+        totalViews > 0
+          ? Math.round(soldCount * (periodViews / totalViews) * recency)
+          : 0;
+      simpleVelocity = Math.min(
+        simpleVelocity,
+        Math.round(soldCount * maxFraction),
+      );
+
+      estPeriodUnitsSold = Math.max(
+        scaledFromShorter || 0,
+        velocityEstimate,
+        simpleVelocity,
+      );
+    }
 
     if (estPeriodUnitsSold === 0 && soldCount > 0 && periodViews > 0) {
       estPeriodUnitsSold = Math.max(
@@ -341,6 +375,8 @@ function estimateProductMetrics(
       estRevenue: hasRealDelta ? estPeriodUnitsSold * effectivePrice : null,
       hasRealPrice,
       hasRealDelta,
+      estimateBasis: hasRealDelta ? estimateBasis : null,
+      errorBandPct: null,
       daysActive,
       velocityRatio: null,
       viewsUnknown: true,
@@ -355,6 +391,8 @@ function estimateProductMetrics(
     estRevenue: estPeriodUnitsSold * effectivePrice,
     hasRealPrice,
     hasRealDelta,
+    estimateBasis,
+    errorBandPct,
     daysActive,
     velocityRatio: totalViews > 0 ? periodViews / totalViews : 0,
     viewsUnknown: false,
@@ -878,6 +916,7 @@ interface WindowRevenue {
   unitsSold: number;
   hasRealDelta: boolean;
   hasRealPrice: boolean;
+  errorBandPct: number | null;
 }
 
 /**
@@ -914,6 +953,7 @@ async function withCompanionWindows(
         unitsSold: Number(p?.metrics?.estPeriodUnitsSold) || 0,
         hasRealDelta: p?.metrics?.hasRealDelta === true,
         hasRealPrice: p?.metrics?.hasRealPrice === true,
+        errorBandPct: p?.metrics?.errorBandPct ?? null,
       });
     }
     byWindow.set(d, m);
@@ -928,6 +968,7 @@ async function withCompanionWindows(
           unitsSold: Number(r?.metrics?.estPeriodUnitsSold) || 0,
           hasRealDelta: r?.metrics?.hasRealDelta === true,
           hasRealPrice: r?.metrics?.hasRealPrice === true,
+          errorBandPct: r?.metrics?.errorBandPct ?? null,
         };
       } else {
         windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;

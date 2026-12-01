@@ -27,6 +27,7 @@ interface WindowRevenue {
   unitsSold: number;
   hasRealDelta: boolean;
   hasRealPrice: boolean;
+  errorBandPct?: number | null;
 }
 
 interface EnrichedProduct extends Product {
@@ -132,7 +133,7 @@ function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
         (w.hasRealPrice ? '' : ' · price estimated from category median')
       }
     >
-      <ConfidenceDot hasRealDelta={w.hasRealDelta} hasRealPrice={w.hasRealPrice} />
+      <ConfidenceDot hasRealDelta={w.hasRealDelta} hasRealPrice={w.hasRealPrice} errorBandPct={w.errorBandPct} />
       <span className="font-mono text-xs font-semibold text-foreground">
         {w.revenue > 0 ? `${w.hasRealPrice ? '' : '≈'}${formatRevenue(w.revenue)}` : '—'}
       </span>
@@ -528,7 +529,7 @@ export default function ProductsPage() {
                         {/* The headline number, at the size it deserves. */}
                         {w30 ? (
                           <span className="inline-flex items-center gap-1.5">
-                            <ConfidenceDot hasRealDelta={w30.hasRealDelta} hasRealPrice={w30.hasRealPrice} />
+                            <ConfidenceDot hasRealDelta={w30.hasRealDelta} hasRealPrice={w30.hasRealPrice} errorBandPct={w30.errorBandPct} />
                             <span className="font-mono text-base font-semibold text-foreground">
                               {w30.revenue > 0 ? `${w30.hasRealPrice ? '' : '≈'}${formatRevenue(w30.revenue)}` : '—'}
                             </span>

@@ -7,7 +7,7 @@ const STEPS = [
   {
     icon: Play,
     title: 'Top Videos',
-    body: 'The freshest viral TikTok Shop videos, ranked by views. Start here to spot what’s trending right now.',
+    body: 'The freshest viral TikTok Shop videos, ranked by views per day. Start here to spot what’s trending right now.',
   },
   {
     icon: Package,

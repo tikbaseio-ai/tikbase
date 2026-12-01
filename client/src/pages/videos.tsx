@@ -239,6 +239,12 @@ export default function VideosPage() {
                       <span className="text-[11px] font-mono font-medium text-white">
                         {formatViews(video.view_count || 0)}
                       </span>
+                      {/* Absent on payloads cached before the views-per-day ranking: shown only when present. */}
+                      {typeof video.views_per_day === 'number' && (
+                        <span className="text-[11px] font-mono text-white/70" title="Ranked by views per day since posting">
+                          {formatViews(video.views_per_day)}/day
+                        </span>
+                      )}
                     </div>
 
                     {/* Bookmark */}

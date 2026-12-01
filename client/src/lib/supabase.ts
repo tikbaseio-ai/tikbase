@@ -109,6 +109,8 @@ export interface ProductVideo {
 
 export interface VideoWithProduct extends ProductVideo {
   product?: Product;
+  /** Ranking key from /api/top-videos. Absent on payloads cached before it existed. */
+  views_per_day?: number;
 }
 
 export const NICHES = [

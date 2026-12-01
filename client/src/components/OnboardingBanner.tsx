@@ -46,11 +46,11 @@ export function OnboardingBanner() {
   };
 
   return (
-    <div className="relative mb-6 rounded-lg border border-primary/25 bg-primary/[0.04] p-4">
+    <div className="relative mb-6 rounded-xl border border-primary/25 bg-primary/[0.04] px-5 py-4">
       <button
         onClick={close}
         aria-label="Dismiss"
-        className="absolute top-3 right-3 text-muted-foreground hover:text-foreground transition-colors"
+        className="absolute top-0 right-0 h-11 w-11 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
       >
         <X size={15} />
       </button>
@@ -78,7 +78,7 @@ export function OnboardingBanner() {
               <p className="text-xs font-semibold text-foreground mb-0.5">
                 {step.title}
               </p>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 {step.body}
               </p>
             </div>

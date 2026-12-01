@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { avatarSrc } from '@/lib/images';
 import { useLocation } from 'wouter';
 import {
   Command, CommandGroup, CommandItem, CommandList, CommandSeparator,
@@ -262,7 +263,7 @@ export default function GlobalSearch() {
                         className="flex items-center gap-3 px-2 py-2.5 min-h-12 rounded-md cursor-pointer aria-selected:bg-secondary"
                         data-testid={`global-hit-creator-${r.creator_key}`}
                       >
-                        <Face src={r.avatar_url} name={r.display_name || r.handle} className="h-10 w-10" />
+                        <Face src={avatarSrc(r.creator_key) ?? r.avatar_url} name={r.display_name || r.handle} className="h-10 w-10" />
                         <div className="min-w-0 flex-1">
                           <div className="text-sm text-foreground truncate">{name}</div>
                           {r.handle && (

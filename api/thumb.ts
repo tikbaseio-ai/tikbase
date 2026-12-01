@@ -1,23 +1,30 @@
-// Cache-through thumbnail proxy.
+// Cache-through image proxy for video covers and product photos.
 //
-// TikTok CDN thumbnail URLs are signed and expire in ~a day, so stored
-// cover_image_url values go dead. This endpoint resolves a stable image per
-// video and caches it in Supabase Storage so oEmbed is called at most once per
-// video, ever:
+// Stored image URLs are signed TikTok CDN links that 403 within about a day, and
+// TikTok's public oEmbed no longer returns a thumbnail, so neither the stored URL
+// nor oEmbed can be trusted. What still works, for free, is the public video page
+// (api/_lib/tiktok-page.ts): it embeds a fresh cover for the video and the stable,
+// unsigned photo of the shop product on it. This endpoint resolves through that
+// page once and caches the bytes in Supabase Storage, so TikTok is asked at most
+// once per object, ever:
 //   1. Storage hit  -> redirect to the permanent public URL (immutable cache).
-//   2. Storage miss -> server-side oEmbed (no browser CORS), fetch the image
-//      bytes, upload to Storage, redirect to the stored URL.
-//   3. Any failure  -> a neutral placeholder image (never 500s the <img> tag).
+//   2. Storage miss -> resolve, fetch the bytes, upload, redirect to the stored URL.
+//   3. Any failure  -> a neutral placeholder (never 500s the <img> tag).
 //
 // Usage: <img src="/api/thumb?vid=<tiktok video id>">
+//        <img src="/api/thumb?product_id=<tiktok shop product id>">
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { acceptableImage, plausibleVideoId } from './_lib/image-guard.js';
+import {
+  fetchImageBytes,
+  fetchVideoPage,
+  isExpiredSigned,
+  videoIdFromUrl,
+} from './_lib/tiktok-page.js';
 
 const BUCKET = 'thumbnails';
-const OEMBED_TIMEOUT_MS = 8000;
-const IMG_TIMEOUT_MS = 8000;
 
 function admin() {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -35,63 +42,75 @@ function sendPlaceholder(res: VercelResponse) {
     '<circle cx="100" cy="178" r="26" fill="#27272a"/>' +
     '<path d="M92 166l20 12-20 12z" fill="#52525b"/></svg>';
   res.setHeader('Content-Type', 'image/svg+xml');
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  // s-maxage so a miss is not re-resolved against TikTok on every page view.
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
   res.setHeader('X-Thumb-Source', 'placeholder');
   res.status(200).send(svg);
 }
 
-async function fetchWithTimeout(url: string, ms: number) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), ms);
+export type Admin = ReturnType<typeof admin>;
+
+function redirectTo(res: VercelResponse, target: string, source: string, longCache: boolean) {
+  res.setHeader('X-Thumb-Source', source);
+  res.setHeader(
+    'Cache-Control',
+    longCache ? 'public, max-age=86400, s-maxage=31536000, immutable' : 'public, max-age=300, s-maxage=3600',
+  );
+  res.setHeader('Location', target);
+  res.status(302).end();
+}
+
+async function inStorage(supabase: Admin, folder: string, name: string): Promise<boolean> {
   try {
-    return await fetch(url, { signal: ctrl.signal });
-  } finally {
-    clearTimeout(timer);
+    const { data } = await supabase.storage.from(BUCKET).list(folder, { limit: 1, search: name });
+    return !!data && data.some((f) => f.name === name);
+  } catch {
+    return false;
+  }
+}
+
+/** Fetch a remote image, verify the bytes, store them. The stored public URL, or null. */
+async function fetchAndStore(supabase: Admin, src: string, path: string): Promise<string | null> {
+  const buf = await fetchImageBytes(src);
+  if (!buf) return null;
+  // Stored under the type the BYTES are, not the type the origin claimed.
+  const verdict = acceptableImage(buf);
+  if (!verdict.ok) return null;
+  const { error } = await supabase.storage
+    .from(BUCKET)
+    .upload(path, buf, { contentType: verdict.contentType, upsert: true, cacheControl: '31536000' });
+  if (error) return null;
+  return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+export async function serveVideoThumb(supabase: Admin, vid: string, res: VercelResponse) {
+  const path = `thumbs/${vid}.jpg`;
+  if (await inStorage(supabase, 'thumbs', `${vid}.jpg`)) {
+    return redirectTo(res, supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl, 'storage', true);
+  }
+  try {
+    const page = await fetchVideoPage(vid);
+    if (!page?.cover) return sendPlaceholder(res);
+    const stored = await fetchAndStore(supabase, page.cover, path);
+    if (stored) return redirectTo(res, stored, 'page', true);
+    // Could not store it, but the fresh signed URL works right now.
+    return redirectTo(res, page.cover, 'page-nostore', false);
+  } catch {
+    return sendPlaceholder(res);
   }
 }
 
 /**
- * Cache-through for a PRODUCT image.
- *
- * Same shape as the video path below, different source: the URL comes from
- * products.image_url rather than oEmbed. It exists because 7,591 of 48,706
- * product images are signed CDN URLs carrying x-expires, and those 403 once
- * stale — one product in six would render broken.
- *
- * This also makes `/api/thumb?product_id=` real. Two shipped call sites
- * (the leaderboard's expanded panel and the creator profile's product table)
- * already request it; until now the endpoint only understood `vid`, so they
- * silently got the placeholder.
+ * A PRODUCT photo. products.image_url is the first choice when it is still good.
+ * About one product in six has only a signed video cover there (always expired),
+ * and for those the real photo is read off a video that features the product.
+ * Last resort for those: the cover of that video, which is what the row held.
  */
-async function serveProductThumb(
-  supabase: ReturnType<typeof admin>,
-  productId: string,
-  res: VercelResponse,
-) {
+export async function serveProductThumb(supabase: Admin, productId: string, res: VercelResponse) {
   const path = `products/${productId}.jpg`;
   const publicUrl = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-
-  const redirectTo = (target: string, source: string, longCache: boolean) => {
-    res.setHeader('X-Thumb-Source', source);
-    res.setHeader(
-      'Cache-Control',
-      longCache
-        ? 'public, max-age=86400, s-maxage=31536000, immutable'
-        : 'public, max-age=3600',
-    );
-    res.setHeader('Location', target);
-    res.status(302).end();
-  };
-
-  try {
-    const { data: list } = await supabase.storage
-      .from(BUCKET)
-      .list('products', { limit: 1, search: `${productId}.jpg` });
-    if (list && list.some((f) => f.name === `${productId}.jpg`)) {
-      return redirectTo(publicUrl, 'storage', true);
-    }
-  } catch {
-    /* fall through to the miss path */
+  if (await inStorage(supabase, 'products', `${productId}.jpg`)) {
+    return redirectTo(res, publicUrl, 'storage', true);
   }
 
   try {
@@ -101,25 +120,48 @@ async function serveProductThumb(
       .eq('product_id', productId)
       .maybeSingle();
     const src = (row as any)?.image_url as string | undefined;
-    if (!src) return sendPlaceholder(res);
 
-    const img = await fetchWithTimeout(src, IMG_TIMEOUT_MS);
-    if (!img.ok) return sendPlaceholder(res);
-    const buf = Buffer.from(await img.arrayBuffer());
-    // Stored under the type the BYTES are, not the type the origin claimed.
-    const verdict = acceptableImage(buf);
-    if (!verdict.ok) return sendPlaceholder(res);
-    const contentType = verdict.contentType;
-
-    const { error: upErr } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, buf, { contentType, upsert: true, cacheControl: '31536000' });
-    if (upErr) {
-      // Couldn't store it, but this URL works right now. Short cache, because
-      // if it is a signed one it will expire.
-      return redirectTo(src, 'origin-nostore', false);
+    // 1. The stored image, unless it is a signature that has already lapsed.
+    if (src && !isExpiredSigned(src)) {
+      const stored = await fetchAndStore(supabase, src, path);
+      if (stored) return redirectTo(res, stored, 'origin', true);
     }
-    return redirectTo(publicUrl, 'origin', true);
+
+    // 2. The product photo from a video page that features this product.
+    const { data: vids } = await supabase
+      .from('product_videos')
+      .select('video_id, video_url')
+      .eq('product_id', productId)
+      .order('view_count', { ascending: false, nullsFirst: false })
+      .limit(6);
+    const ids = ((vids as any[]) || [])
+      .map((v) => (typeof v.video_id === 'string' && /^\d{15,20}$/.test(v.video_id) ? v.video_id : videoIdFromUrl(v.video_url)))
+      .filter((v): v is string => !!v);
+    if (ids.length === 0) return sendPlaceholder(res);
+
+    // Three pages at a time. A video can carry a different product, or be gone, so
+    // a second batch is tried before giving up.
+    const pages: Awaited<ReturnType<typeof fetchVideoPage>>[] = [];
+    for (let i = 0; i < ids.length; i += 3) {
+      const batch = await Promise.all(ids.slice(i, i + 3).map((id) => fetchVideoPage(id, 5000)));
+      pages.push(...batch);
+      for (const page of batch) {
+        const photo = page?.products[productId];
+        if (!photo) continue;
+        const stored = await fetchAndStore(supabase, photo, path);
+        if (stored) return redirectTo(res, stored, 'video-page', true);
+      }
+    }
+
+    // 3. No photo anywhere: the video cover beats an empty tile. Short cache, so
+    //    the real photo is retried later.
+    for (let i = 0; i < pages.length; i++) {
+      const cover = pages[i]?.cover;
+      if (!cover) continue;
+      const stored = await fetchAndStore(supabase, cover, `thumbs/${ids[i]}.jpg`);
+      if (stored) return redirectTo(res, stored, 'video-cover', false);
+    }
+    return sendPlaceholder(res);
   } catch {
     return sendPlaceholder(res);
   }
@@ -129,7 +171,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const productId = String(req.query.product_id || '');
   const vid = String(req.query.vid || '');
 
-  let supabase;
+  let supabase: Admin;
   try {
     supabase = admin();
   } catch {
@@ -141,69 +183,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!/^[A-Za-z0-9_-]{5,64}$/.test(productId)) return sendPlaceholder(res);
     return serveProductThumb(supabase, productId, res);
   }
-
   if (!plausibleVideoId(vid)) return sendPlaceholder(res);
-
-  const path = `thumbs/${vid}.jpg`;
-  const publicUrl = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
-
-  const redirectTo = (target: string, source: string, longCache: boolean) => {
-    res.setHeader('X-Thumb-Source', source);
-    res.setHeader(
-      'Cache-Control',
-      longCache
-        ? 'public, max-age=86400, s-maxage=31536000, immutable'
-        : 'public, max-age=3600',
-    );
-    res.setHeader('Location', target);
-    res.status(302).end();
-  };
-
-  // 1. Storage hit?
-  try {
-    const { data: list } = await supabase.storage
-      .from(BUCKET)
-      .list('thumbs', { limit: 1, search: `${vid}.jpg` });
-    if (list && list.some((f) => f.name === `${vid}.jpg`)) {
-      return redirectTo(publicUrl, 'storage', true);
-    }
-  } catch {
-    /* fall through to miss path */
-  }
-
-  // 2. Miss -> oEmbed once, fetch bytes, upload to Storage.
-  try {
-    // An existence check against product_videos was tried here and removed:
-    // measured 2026-11-13, both `video_id = $1` and the video_url match timed
-    // out at the 10s gateway limit on the 656k-row table while the nightly
-    // refresh was running. It would have turned every uncached thumbnail into
-    // a placeholder. What limits abuse instead is plausibleVideoId above (the
-    // old rule took any five digits) and acceptableImage below.
-    const oembedUrl = `https://www.tiktok.com/oembed?url=https://www.tiktok.com/@t/video/${vid}`;
-    const o = await fetchWithTimeout(oembedUrl, OEMBED_TIMEOUT_MS);
-    if (!o.ok) return sendPlaceholder(res);
-    const j: any = await o.json().catch(() => null);
-    const thumb: string | undefined = j?.thumbnail_url;
-    if (!thumb) return sendPlaceholder(res);
-
-    const img = await fetchWithTimeout(thumb, IMG_TIMEOUT_MS);
-    if (!img.ok) return sendPlaceholder(res);
-    const buf = Buffer.from(await img.arrayBuffer());
-    const verdict = acceptableImage(buf);
-    if (!verdict.ok) return sendPlaceholder(res);
-    const contentType = verdict.contentType;
-
-    const { error: upErr } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, buf, { contentType, upsert: true, cacheControl: '31536000' });
-
-    if (upErr) {
-      // Couldn't store it, but we have a fresh signed URL — use it directly
-      // (short cache, since it will expire).
-      return redirectTo(thumb, 'oembed-nostore', false);
-    }
-    return redirectTo(publicUrl, 'oembed', true);
-  } catch {
-    return sendPlaceholder(res);
-  }
+  return serveVideoThumb(supabase, vid, res);
 }

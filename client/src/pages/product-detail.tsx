@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { avatarSrc } from '@/lib/images';
 import { useRoute, Link } from 'wouter';
 import { formatViews, authHeader, type Product } from '@/lib/supabase';
 import { useSubscription } from '@/hooks/use-subscription';
@@ -345,7 +346,7 @@ export default function ProductDetailPage() {
                       className="flex min-h-[68px] items-center gap-3.5 px-4 py-3 no-underline transition-colors hover:bg-secondary/60 md:px-5"
                       data-testid="product-creator-card"
                     >
-                      <Face src={c.avatar_url} name={c.author_name || c.creator_key} className="h-11 w-11" />
+                      <Face src={avatarSrc(c.creator_key) ?? c.avatar_url} name={c.author_name || c.creator_key} className="h-11 w-11" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[15px] font-medium text-foreground">{c.author_name || c.creator_key}</p>
                         <p className="mt-0.5 font-mono text-xs text-muted-foreground">
@@ -430,7 +431,7 @@ export default function ProductDetailPage() {
                           href={creatorProfilePath(v.creator_key)}
                           className="flex min-h-11 md:min-h-8 min-w-0 items-center gap-2 text-foreground no-underline hover:text-primary-bright"
                         >
-                          <Face src={v.avatar_url} name={v.author_name || v.creator_key} className="h-6 w-6" />
+                          <Face src={avatarSrc(v.creator_key) ?? v.avatar_url} name={v.author_name || v.creator_key} className="h-6 w-6" />
                           <span className="truncate text-[13px] font-medium">{v.author_name || v.creator_key}</span>
                         </Link>
                       ) : (

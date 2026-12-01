@@ -27,9 +27,13 @@ import {
   AVATAR_BUCKET,
   AVATAR_PREFIX,
   avatarPublicUrl,
+  avatarStoragePath,
   avatarStorageName,
   cacheAvatar,
+  isSignedUrlLive,
 } from './_lib/avatar-cache.js';
+import { acceptableImage } from './_lib/image-guard.js';
+import { fetchImageBytes, fetchVideoPage, videoIdFromUrl } from './_lib/tiktok-page.js';
 
 function admin() {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -46,7 +50,8 @@ function sendPlaceholder(res: VercelResponse) {
     '<circle cx="48" cy="38" r="16" fill="#27272a"/>' +
     '<path d="M20 88c0-15 12.5-26 28-26s28 11 28 26z" fill="#27272a"/></svg>';
   res.setHeader('Content-Type', 'image/svg+xml');
-  res.setHeader('Cache-Control', 'public, max-age=300');
+  // s-maxage so a miss is not re-resolved against TikTok on every page view.
+  res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600');
   res.setHeader('X-Avatar-Source', 'placeholder');
   res.status(200).send(svg);
 }
@@ -61,7 +66,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch {
     return sendPlaceholder(res);
   }
+  return serveAvatar(supabase, key, res);
+}
 
+export async function serveAvatar(supabase: ReturnType<typeof admin>, key: string, res: VercelResponse) {
   const name = avatarStorageName(key);
   const publicUrl = avatarPublicUrl(supabase, key);
 
@@ -71,7 +79,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       'Cache-Control',
       longCache
         ? 'public, max-age=86400, s-maxage=31536000, immutable'
-        : 'public, max-age=3600',
+        : 'public, max-age=300, s-maxage=3600',
     );
     res.setHeader('Location', target);
     res.status(302).end();
@@ -89,24 +97,48 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     /* fall through to miss path */
   }
 
-  // 2. Miss -> resolve the current signed URL from creators, fetch, store.
-  //    Expect this to fail for creators whose avatar_url has already lapsed;
-  //    the nightly warmer is what catches them while the URL is still fresh.
+  // 2. Miss. The avatar_url on `creators` is a signed URL and is almost always
+  //    expired by now, so try it only while its signature is live, then fall back
+  //    to the creator's avatar as embedded in the public page of one of their
+  //    videos (fresh signature, no API key, no credit).
   try {
-    const { data: row, error } = await supabase
+    const { data: row } = await supabase
       .from('creators')
       .select('avatar_url')
       .eq('creator_key', key)
       .maybeSingle();
     const src = (row as any)?.avatar_url as string | undefined;
-    if (error || !src) return sendPlaceholder(res);
 
-    const result = await cacheAvatar(supabase, key, src);
-    if (result.outcome === 'stored') return redirectTo(result.publicUrl, 'origin', true);
-    if (result.outcome === 'upload-failed') {
-      // Couldn't store it, but the signed URL is fresh right now — use it
-      // directly with a short cache, since it will expire.
-      return redirectTo(src, 'origin-nostore', false);
+    if (src && isSignedUrlLive(src)) {
+      const result = await cacheAvatar(supabase, key, src);
+      if (result.outcome === 'stored') return redirectTo(result.publicUrl, 'origin', true);
+    }
+
+    const { data: vids } = await supabase
+      .from('product_videos')
+      .select('video_id, video_url')
+      .eq('creator_key', key)
+      .order('view_count', { ascending: false, nullsFirst: false })
+      .limit(2);
+    const ids = ((vids as any[]) || [])
+      .map((v) => (typeof v.video_id === 'string' && /^\d{15,20}$/.test(v.video_id) ? v.video_id : videoIdFromUrl(v.video_url)))
+      .filter((v): v is string => !!v);
+    const pages = await Promise.all(ids.map((id) => fetchVideoPage(id, 5000)));
+    for (const page of pages) {
+      if (!page?.avatar) continue;
+      const buf = await fetchImageBytes(page.avatar);
+      if (!buf) continue;
+      const verdict = acceptableImage(buf);
+      if (!verdict.ok) continue;
+      const { error } = await supabase.storage
+        .from(AVATAR_BUCKET)
+        .upload(avatarStoragePath(key), buf, {
+          contentType: verdict.contentType,
+          upsert: true,
+          cacheControl: '31536000',
+        });
+      if (error) return redirectTo(page.avatar, 'page-nostore', false);
+      return redirectTo(publicUrl, 'page', true);
     }
     return sendPlaceholder(res);
   } catch {

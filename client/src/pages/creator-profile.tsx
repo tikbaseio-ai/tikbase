@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { avatarSrc } from '@/lib/images';
 import { useRoute, Link } from 'wouter';
 import { formatViews, authHeader } from '@/lib/supabase';
 import { useSubscription } from '@/hooks/use-subscription';
@@ -172,7 +173,7 @@ export default function CreatorProfilePage() {
           {/* Identity */}
           <div className="mt-2 mb-10 flex items-center gap-5 md:gap-7">
             <Face
-              src={data.creator.avatar_url}
+              src={avatarSrc(data.creator.creator_key) ?? data.creator.avatar_url}
               name={name}
               className="h-24 w-24 flex-shrink-0 text-3xl shadow-lift ring-4 ring-card md:h-32 md:w-32"
             />

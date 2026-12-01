@@ -43,6 +43,11 @@ wins; `lib/theme.tsx`). Tokens live in `client/src/index.css`.
   (`ProductCard`, `VideoCard`); products have a list view at xl and up.
 - **Images:** always `Thumb` (fixed ratio, lazy, shimmer, designed placeholder when a
   signed CDN url 403s) or `Face` for avatars. Never a raw `<img>` for catalogue art.
+  Stored CDN urls are signed and already expired, so art is always requested through
+  `/api/thumb?product_id=|vid=` and `/api/avatar?key=` (`avatarSrc()` in `lib/images.ts`),
+  never from `image_url`, `cover_image_url` or `avatar_url`. The proxies resolve a fresh
+  image from the public TikTok video page (`api/_lib/tiktok-page.ts`, no credits, oEmbed
+  no longer returns thumbnails) and cache the bytes in Storage.
 - **Gates:** a free lock is a blurred, inert preview plus an upgrade card
   (`LockedPreview` / `UpgradeCard`). Which features are gated is decided by the API.
 - Naming: the people in the leaderboard are **creators** ("Creators" in nav, "Top

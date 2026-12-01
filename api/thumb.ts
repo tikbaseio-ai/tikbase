@@ -16,7 +16,7 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { acceptableImage, plausibleVideoId } from './_lib/image-guard.js';
+import { acceptableImage, browserSafeType, plausibleVideoId } from './_lib/image-guard.js';
 import {
   fetchImageBytes,
   fetchVideoPage,
@@ -75,7 +75,7 @@ async function fetchAndStore(supabase: Admin, src: string, path: string): Promis
   if (!buf) return null;
   // Stored under the type the BYTES are, not the type the origin claimed.
   const verdict = acceptableImage(buf);
-  if (!verdict.ok) return null;
+  if (!verdict.ok || !browserSafeType(verdict.contentType)) return null;
   const { error } = await supabase.storage
     .from(BUCKET)
     .upload(path, buf, { contentType: verdict.contentType, upsert: true, cacheControl: '31536000' });

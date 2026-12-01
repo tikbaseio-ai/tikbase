@@ -64,3 +64,13 @@ export function acceptableImage(buf: Uint8Array): ImageVerdict {
   if (!type) return { ok: false, reason: 'not-an-image' };
   return { ok: true, contentType: type };
 }
+
+/**
+ * Can every mainstream browser draw this type? HEIC cannot be decoded outside
+ * Safari, and TikTok serves some avatars as HEIC. Stored as-is it renders as a
+ * broken image in Chrome and Firefox, so the proxies refuse to store it and treat
+ * an already-stored one as a miss.
+ */
+export function browserSafeType(contentType: string | null | undefined): boolean {
+  return !!contentType && /^image\/(jpeg|png|webp|gif|avif)$/.test(contentType);
+}

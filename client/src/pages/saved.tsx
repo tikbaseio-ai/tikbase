@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useBookmarks } from '@/lib/bookmarks';
 import { formatViews, timeAgo } from '@/lib/supabase';
+import { videoKey } from '@/lib/video-key';
 import { Bookmark, Eye, ExternalLink, Trash2 } from 'lucide-react';
 import { Thumb } from '@/components/Thumb';
 import { Segmented } from '@/components/FilterSheet';
@@ -49,15 +50,22 @@ export default function SavedPage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 md:gap-4">
-              {savedVideos.map(video => (
+              {savedVideos.map(video => {
+                const vKey = videoKey(video);
+                // The saved cover_image_url is a signed CDN link that 403s
+                // within a day, so a video saved yesterday showed a broken
+                // image. /api/thumb serves stored bytes by video id, the same
+                // way the Videos page does.
+                const tiktokId = /^\d+$/.test(vKey) ? vKey : null;
+                return (
                 <div
-                  key={video.id}
+                  key={vKey}
                   className="rounded-xl border border-border bg-card overflow-hidden min-w-0"
-                  data-testid={`saved-video-${video.id}`}
+                  data-testid={`saved-video-${vKey}`}
                 >
                   <Thumb
                     ratio="portrait"
-                    src={video.video_url?.match(/video\/(\d+)/)?.[1] ? `/api/thumb?vid=${video.video_url.match(/video\/(\d+)/)![1]}` : video.cover_image_url}
+                    src={tiktokId ? `/api/thumb?vid=${tiktokId}` : video.cover_image_url}
                     fallbackSrc={video.cover_image_url}
                   >
                     <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-1 rounded-md bg-black/70">
@@ -68,9 +76,9 @@ export default function SavedPage() {
                     </div>
                     <button
                       onClick={() => toggleVideoBookmark(video)}
-                      aria-label="Remove from saved"
+                      aria-label="Remove saved video"
                       className="absolute top-0 right-0 h-11 w-11 flex items-center justify-center"
-                      data-testid={`remove-video-${video.id}`}
+                      data-testid={`remove-video-${vKey}`}
                     >
                       <span className="h-8 w-8 rounded-full flex items-center justify-center bg-black/55">
                         <Trash2 size={14} className="text-white" />
@@ -101,7 +109,8 @@ export default function SavedPage() {
                     <p className="text-[11px] text-muted-foreground font-mono mt-1.5">{timeAgo(video.created_at)}</p>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </>

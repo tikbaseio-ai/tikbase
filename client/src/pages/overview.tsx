@@ -60,15 +60,23 @@ export default function OverviewPage() {
   const [products, setProducts] = useState<EnrichedProduct[]>([]);
   const [videos, setVideos] = useState<VideoWithProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  // A failed half is remembered as failed, not swallowed into an empty list
+  // that then renders as "No products in this view yet".
+  const [productsFailed, setProductsFailed] = useState(false);
+  const [videosFailed, setVideosFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     Promise.all([
-      fetchTop5Products('all', timeframe.days).catch(() => [] as EnrichedProduct[]),
-      fetchTopVideos('all', timeframe.days, 1, 5).then(r => r.videos).catch(() => [] as VideoWithProduct[]),
+      fetchTop5Products('all', timeframe.days).then(p => ({ ok: true, rows: p })).catch(() => ({ ok: false, rows: [] as EnrichedProduct[] })),
+      fetchTopVideos('all', timeframe.days, 1, 5).then(r => ({ ok: true, rows: r.videos })).catch(() => ({ ok: false, rows: [] as VideoWithProduct[] })),
     ]).then(([p, v]) => {
-      if (!cancelled) { setProducts(p); setVideos(v); setLoading(false); }
+      if (!cancelled) {
+        setProducts(p.rows); setProductsFailed(!p.ok);
+        setVideos(v.rows); setVideosFailed(!v.ok);
+        setLoading(false);
+      }
     });
     return () => { cancelled = true; };
   }, [timeframe.days]);
@@ -99,7 +107,7 @@ export default function OverviewPage() {
             </div>
 
             {products.length === 0 ? (
-              <EmptyRow icon={<Package size={18} className="text-muted-foreground" />} text="No products in this view yet" />
+              <EmptyRow icon={<Package size={18} className="text-muted-foreground" />} text={productsFailed ? "Couldn't load products. This is a problem on our side, not an empty result." : "No products in this view yet"} />
             ) : (
               <>
                 <div className="md:hidden grid grid-cols-1 gap-3">
@@ -233,7 +241,7 @@ export default function OverviewPage() {
             </div>
 
             {videos.length === 0 ? (
-              <EmptyRow icon={<Eye size={18} className="text-muted-foreground" />} text="No videos in this view yet" />
+              <EmptyRow icon={<Eye size={18} className="text-muted-foreground" />} text={videosFailed ? "Couldn't load videos. This is a problem on our side, not an empty result." : "No videos in this view yet"} />
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {videos.map((video, idx) => {
@@ -241,7 +249,7 @@ export default function OverviewPage() {
                   const postDate = extractPostDate(video.video_url);
                   const vidId = video.video_url?.match(/video\/(\d+)/)?.[1];
                   return (
-                    <div key={video.id} className="rounded-lg border border-border bg-card overflow-hidden" data-testid={`overview-video-${rank}`}>
+                    <div key={vidId ?? `rank-${rank}`} className="rounded-lg border border-border bg-card overflow-hidden" data-testid={`overview-video-${rank}`}>
                       <Thumb ratio="portrait" src={vidId ? `/api/thumb?vid=${vidId}` : video.cover_image_url}>
                         <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-primary text-primary-foreground">{rank}</span>
                         <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-1 rounded-md bg-black/70">

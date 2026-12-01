@@ -9,6 +9,7 @@ import {
   type VideoWithProduct,
 } from '@/lib/supabase';
 import { useBookmarks } from '@/lib/bookmarks';
+import { videoKey } from '@/lib/video-key';
 import { useSubscription } from '@/hooks/use-subscription';
 import { Bookmark, ExternalLink, Eye } from 'lucide-react';
 import { Thumb } from '@/components/Thumb';
@@ -16,6 +17,7 @@ import { Pager } from '@/components/Pager';
 import { UpgradeCard } from '@/components/UpgradeCard';
 import { FilterSheet, FilterField, Segmented, selectClass } from '@/components/FilterSheet';
 import { LoadingBar } from '@/components/LoadingBar';
+import { LoadFailed } from '@/components/LoadFailed';
 import { InfoTip } from '@/components/InfoTip';
 import { OnboardingBanner } from '@/components/OnboardingBanner';
 
@@ -27,6 +29,8 @@ export default function VideosPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const { isVideoBookmarked, toggleVideoBookmark } = useBookmarks();
   const { isPaid, showPaywall } = useSubscription();
 
@@ -49,6 +53,7 @@ export default function VideosPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setFailed(false);
     fetchTopVideos(niche, timeframe.days, page, limit)
       .then(res => {
         if (!cancelled) {
@@ -58,17 +63,23 @@ export default function VideosPage() {
         }
       })
       .catch(() => {
-        if (!cancelled) setLoading(false);
+        // Not "no videos": the previous page's rows must not stay up under a
+        // new filter either, so clear them and say the load failed.
+        if (!cancelled) { setVideos([]); setTotal(0); setFailed(true); setLoading(false); }
       });
     return () => { cancelled = true; };
-  }, [niche, timeframe, page]);
+  }, [niche, timeframe, page, attempt]);
 
   // Pre-fetch the OTHER timeframes for snappier tab switching — but only after
   // the current view has loaded, and sequentially, so we don't fire 5 heavy
   // uncached computations at once and starve the foreground request. Disabled
   // while the current view is still loading.
+  //
+  // Pro only. The server pins a free caller to one window whatever is asked
+  // for, so for them this was five more requests for the same ten rows on
+  // every visit — read volume on a project that has already hit its cap once.
   useEffect(() => {
-    if (loading) return;
+    if (loading || !isPaid) return;
     let cancelled = false;
     const others = TIMEFRAMES.filter(t => t.days !== timeframe.days);
     (async () => {
@@ -78,7 +89,7 @@ export default function VideosPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [niche, loading]);
+  }, [niche, loading, isPaid]);
 
   const nicheLabel = NICHES.find(n => n.slug === niche)?.label || niche;
 
@@ -148,7 +159,9 @@ export default function VideosPage() {
       {loading && <LoadingBar loading={loading} />}
 
       {/* Video grid */}
-      {!loading && videos.length === 0 && (
+      {!loading && failed && <LoadFailed what="videos" onRetry={() => setAttempt(a => a + 1)} />}
+
+      {!loading && !failed && videos.length === 0 && (
         <div className="flex flex-col items-center text-center py-20 px-6">
           <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
             <Eye size={20} className="text-muted-foreground" />
@@ -172,16 +185,19 @@ export default function VideosPage() {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 md:gap-4">
             {videos.map((video, idx) => {
               const rank = (page - 1) * limit + idx + 1;
-              const bookmarked = isVideoBookmarked(video.id);
+              // video.id does not exist on these rows; it was `undefined` for
+              // every card, as the React key and in each test id.
+              const vKey = videoKey(video);
+              const bookmarked = isVideoBookmarked(video);
               const videoId = video.video_url?.match(/video\/(\d+)/)?.[1];
               const postDate = extractPostDate(video.video_url);
               const posted = postDate ? timeAgo(postDate.toISOString()) : timeAgo(video.created_at);
 
               return (
                 <div
-                  key={video.id}
+                  key={vKey}
                   className="group rounded-xl border border-border bg-card overflow-hidden min-w-0"
-                  data-testid={`video-card-${video.id}`}
+                  data-testid={`video-card-${vKey}`}
                 >
                   <Thumb
                     ratio="portrait"
@@ -208,7 +224,7 @@ export default function VideosPage() {
                       aria-label={bookmarked ? 'Remove from saved' : 'Save video'}
                       aria-pressed={bookmarked}
                       className="absolute top-0 right-0 h-11 w-11 flex items-center justify-center"
-                      data-testid={`bookmark-video-${video.id}`}
+                      data-testid={`bookmark-video-${vKey}`}
                     >
                       <span className="h-8 w-8 rounded-full flex items-center justify-center bg-black/55">
                         <Bookmark size={15} className={bookmarked ? 'text-primary fill-primary' : 'text-white'} />
@@ -223,7 +239,7 @@ export default function VideosPage() {
                         rel="noopener noreferrer"
                         aria-label="Open on TikTok"
                         className="absolute bottom-0 right-0 h-11 w-11 flex items-center justify-center cursor-pointer"
-                        data-testid={`link-video-${video.id}`}
+                        data-testid={`link-video-${vKey}`}
                       >
                         <span className="h-8 w-8 rounded-full flex items-center justify-center bg-black/55">
                           <ExternalLink size={14} className="text-white" />

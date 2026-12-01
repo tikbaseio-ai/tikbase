@@ -6,7 +6,9 @@
 // Returns paginated results for a given niche + timeframe.
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { resolveTier as resolveSharedTier } from './_lib/resolve-tier.js';
 import { createClient } from '@supabase/supabase-js';
+import { readAllByKey, forEachKeyPage, plausiblePostDate } from './_lib/paging.js';
 import { ageDays, engagementRate, rankVideos, viewsPerDay } from './_lib/video-rank.js';
 
 interface CachedResult {
@@ -25,7 +27,7 @@ function extractPostDate(videoUrl: string): Date | null {
     const videoId = BigInt(match[1]);
     const timestamp = Number(videoId >> 32n);
     const date = new Date(timestamp * 1000);
-    if (date.getFullYear() < 2020 || date.getFullYear() > 2027) return null;
+    if (!plausiblePostDate(date)) return null;
     return date;
   } catch {
     return null;
@@ -59,77 +61,171 @@ async function readPrecomputed(nicheSlug: string, days: number): Promise<any[] |
   }
 }
 
-export async function computeTopVideos(nicheSlug: string, days: number): Promise<any[]> {
+/** Longest window the app offers; nothing older is ever ranked. */
+const MAX_WINDOW_DAYS = 365;
+// Only what the payload uses. `select('*')` also dragged discovery_source,
+// like_count, ad_label, posted_at, video_id and post_ts across the wire for
+// every one of 650k rows. `id` is here to page by and is dropped after.
+const VIDEO_COLUMNS =
+  'id,product_id,video_url,view_count,author_name,author_avatar_url,creator_key,cover_image_url,created_at';
+
+export interface PooledVideo {
+  product_id: string;
+  video_url: string;
+  view_count: number | null;
+  postedAt: number;
+  [column: string]: unknown;
+}
+
+/**
+ * Raw rows -> one entry per video, dated, newest-window-first is NOT applied
+ * here. Rows with no TikTok id in the URL, an implausible post time, or a post
+ * time older than the longest window are dropped. Where the same video appears
+ * on several rows (one per product it promotes), the most-viewed row wins —
+ * what the old view_count-ordered read did implicitly.
+ */
+export function videoPoolBuilder(now: number = Date.now()) {
+  const oldest = now - MAX_WINDOW_DAYS * 86400000;
+  const best = new Map<string, PooledVideo>();
+  return {
+    /** Fold a page in. Rows are reduced as they arrive, so the raw table is
+     *  never held in memory — only the videos that can still be ranked. */
+    add(rows: any[]) {
+      for (const row of rows) {
+        const vidId = row.video_url?.match(/video\/(\d+)/)?.[1];
+        if (!vidId) continue;
+        const posted = extractPostDate(row.video_url);
+        if (!posted) continue;
+        const postedAt = posted.getTime();
+        if (postedAt < oldest) continue;
+        const prev = best.get(vidId);
+        if (prev && (prev.view_count || 0) >= (row.view_count || 0)) continue;
+        const { id: _id, ...rest } = row;
+        best.set(vidId, { ...rest, postedAt });
+      }
+    },
+    finish(): PooledVideo[] {
+      return [...best.values()];
+    },
+  };
+}
+
+export function buildVideoPool(rows: any[], now: number = Date.now()): PooledVideo[] {
+  const builder = videoPoolBuilder(now);
+  builder.add(rows);
+  return builder.finish();
+}
+
+/** The videos of one window, most-viewed first. */
+export function rankVideoWindow(pool: PooledVideo[], days: number, now: number = Date.now()): PooledVideo[] {
+  const cutoff = now - days * 86400000;
+  return pool
+    .filter((v) => v.postedAt >= cutoff)
+    .sort((a, b) => (b.view_count || 0) - (a.view_count || 0));
+}
+
+/**
+ * Every video of a niche, read ONCE.
+ *
+ * The nightly precompute asks for six windows per niche, one after another,
+ * and each call used to read the niche's videos from scratch — for 'all', the
+ * whole table six times. The window is only a filter on the post date, which
+ * is in the row. So the rows are read once, kept for the niche being worked
+ * on, and each window is a filter over them in memory.
+ *
+ * That is also what pays for reading every row (the 1000-row cap fix): one
+ * complete read per niche is fewer rows than six capped ones.
+ *
+ * One niche is held at a time, so memory is bounded by the largest niche.
+ */
+const POOL_TTL = 15 * 60 * 1000;
+let pooled: { niche: string; loadedAt: number; videos: Promise<PooledVideo[]> } | null = null;
+
+async function readNicheVideos(nicheSlug: string): Promise<PooledVideo[]> {
   const supabase = getAdminClient();
+  const pool = videoPoolBuilder();
 
-  const cutoffDate = new Date(Date.now() - days * 86400000);
-
-  // Step 1: Get product_ids with sold_count > 0 for the niche
-  let productIds: string[] = [];
-  if (nicheSlug !== 'all') {
-    let offset = 0;
-    while (true) {
-      const { data } = await supabase
-        .from('products')
-        .select('product_id')
-        .eq('niche_slug', nicheSlug)
-        .gt('sold_count', 0)
-        .range(offset, offset + 999);
-      if (!data || data.length === 0) break;
-      productIds = productIds.concat(data.map((p: any) => p.product_id));
-      if (data.length < 1000) break;
-      offset += 1000;
-    }
-  }
-
-  // Step 2: Fetch all videos (for "all") or niche videos
-  let allVideos: any[] = [];
   if (nicheSlug === 'all') {
-    let offset = 0;
-    while (true) {
-      const { data } = await supabase
-        .from('product_videos')
-        .select('*')
-        .order('view_count', { ascending: false })
-        .range(offset, offset + 999);
-      if (!data || data.length === 0) break;
-      allVideos = allVideos.concat(data);
-      if (data.length < 1000) break;
-      offset += 1000;
-    }
+    await forEachKeyPage<any>(
+      (last, size) => {
+        let q = supabase.from('product_videos').select(VIDEO_COLUMNS).order('id', { ascending: true }).limit(size);
+        if (last) q = q.gt('id', last);
+        return q;
+      },
+      (r) => r.id,
+      (page) => pool.add(page),
+      { what: 'product_videos (all niches)' },
+    );
   } else {
-    // Batch by product_ids
+    // Products with sales in this niche. Ordered, so pages cannot overlap, and
+    // a failed page throws rather than quietly shrinking the niche.
+    const products = await readAllByKey<any>(
+      (last, size) => {
+        let q = supabase
+          .from('products')
+          .select('product_id')
+          .eq('niche_slug', nicheSlug)
+          .gt('sold_count', 0)
+          .order('product_id', { ascending: true })
+          .limit(size);
+        if (last) q = q.gt('product_id', last);
+        return q;
+      },
+      (r) => r.product_id,
+      { what: `products (${nicheSlug})` },
+    );
+    const productIds: string[] = products.map((p) => p.product_id);
+
+    // The old read asked for `.limit(5000)` per 150-product batch and silently
+    // received 1000 — the most-viewed of all time — before the window filter
+    // ran, so recent videos were crowded out by old ones.
     for (let i = 0; i < productIds.length; i += 150) {
       const batch = productIds.slice(i, i + 150);
-      const { data } = await supabase
-        .from('product_videos')
-        .select('*')
-        .in('product_id', batch)
-        .order('view_count', { ascending: false })
-        .limit(5000);
-      if (data) allVideos = allVideos.concat(data);
+      await forEachKeyPage<any>(
+        (last, size) => {
+          let q = supabase
+            .from('product_videos')
+            .select(VIDEO_COLUMNS)
+            .in('product_id', batch)
+            .order('id', { ascending: true })
+            .limit(size);
+          if (last) q = q.gt('id', last);
+          return q;
+        },
+        (r) => r.id,
+        (page) => pool.add(page),
+        { what: `product_videos (${nicheSlug}, batch ${i / 150})` },
+      );
     }
   }
 
-  // Step 3: Dedup by video ID
-  const seen = new Set<string>();
-  const deduped = allVideos.filter((v: any) => {
-    const vidId = v.video_url?.match(/video\/(\d+)/)?.[1];
-    if (!vidId || seen.has(vidId)) return false;
-    seen.add(vidId);
-    return true;
-  });
+  return pool.finish();
+}
 
-  // Step 4: Filter by snowflake post date, keeping each video's age for ranking.
+function nicheVideoPool(nicheSlug: string): Promise<PooledVideo[]> {
+  const now = Date.now();
+  if (pooled && pooled.niche === nicheSlug && now - pooled.loadedAt < POOL_TTL) {
+    return pooled.videos;
+  }
+  const entry = { niche: nicheSlug, loadedAt: now, videos: readNicheVideos(nicheSlug) };
+  pooled = entry;
+  // A failed read must not be served to the next window as if it were the pool.
+  entry.videos.catch(() => {
+    if (pooled === entry) pooled = null;
+  });
+  return entry.videos;
+}
+
+export async function computeTopVideos(nicheSlug: string, days: number): Promise<any[]> {
+  const supabase = getAdminClient();
   const nowMs = Date.now();
-  const filtered = deduped
-    .map((v: any) => ({ v, postDate: extractPostDate(v.video_url) }))
-    .filter(({ postDate }) => postDate != null && postDate >= cutoffDate)
-    .map(({ v, postDate }) => ({
-      ...v,
-      viewsPerDay: viewsPerDay(v.view_count, ageDays(postDate!, nowMs)),
-      engagementRate: engagementRate(v),
-    }));
+  // The window is a most-viewed cut; each video's own age (not the window's)
+  // then feeds the views-per-day ranking applied after the product join.
+  const filtered = rankVideoWindow(await nicheVideoPool(nicheSlug), days, nowMs).map((v) => ({
+    ...v,
+    viewsPerDay: viewsPerDay(v.view_count ?? 0, ageDays(new Date(v.postedAt), nowMs)),
+    engagementRate: engagementRate(v),
+  }));
 
   // Step 5: Fetch product details for filtered videos
   const videoProductIds = [...new Set(filtered.map((v: any) => v.product_id))] as string[];
@@ -137,10 +233,12 @@ export async function computeTopVideos(nicheSlug: string, days: number): Promise
 
   for (let i = 0; i < videoProductIds.length; i += 200) {
     const batch = videoProductIds.slice(i, i + 200);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('products')
       .select('product_id, title, niche_slug, niche_label, image_url, sale_price, sold_count, product_url')
       .in('product_id', batch);
+    // A failed batch used to drop its videos from the ranking without a word.
+    if (error) throw new Error(`products for videos (${nicheSlug}, batch ${i / 200}): ${error.message}`);
     if (data) data.forEach((p: any) => { productsMap[p.product_id] = p; });
   }
 
@@ -184,19 +282,13 @@ export async function computeTopVideos(nicheSlug: string, days: number): Promise
 // token (lightweight verification copied from check-subscription.ts; NO Stripe
 // calls on the data path). Any missing/invalid token degrades to 'free' — we
 // never 401 a data request.
-const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
+// One implementation: api/_lib/resolve-tier.ts. This file used to carry its own
+// copy of a security-relevant function (one of four), without the shared
+// version's one-minute memo — so every request here paid two sequential auth
+// round trips, measured at about 400ms, before any data was read.
 async function resolveTier(req: VercelRequest): Promise<'free' | 'paid'> {
   try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    if (!token) return 'free';
-    const supabase = getAdminClient();
-    const { data: authData, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !authData.user) return 'free';
-    const { data, error } = await supabase.auth.admin.getUserById(authData.user.id);
-    if (error || !data.user) return 'free';
-    const sub = (data.user.app_metadata as any)?.subscription;
-    return sub?.status && ACTIVE_STATUSES.has(sub.status) ? 'paid' : 'free';
+    return await resolveSharedTier(req, getAdminClient());
   } catch {
     return 'free';
   }
@@ -237,11 +329,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
       videos = cached.videos;
     } else {
-      // Prefer the daily precomputed ranking (instant); fall back to live
-      // computation only for combos not yet precomputed.
+      // Precomputed only — see the same block in api/top-products.ts. The live
+      // fallback read a whole niche of videos inside a request (97s for
+      // beauty-skincare, measured 2026-11-13) and cached whatever a failing
+      // read produced, including nothing, for an hour.
       const pre = await readPrecomputed(nicheSlug, days);
-      videos = pre ?? (await computeTopVideos(nicheSlug, days));
-      cache.set(cacheKey, { videos, timestamp: Date.now() });
+      if (!pre) {
+        res.setHeader('Retry-After', '60');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(503).json({
+          error: 'ranking_unavailable',
+          message: 'This ranking is not available right now. This is not an answer about the data.',
+        });
+      }
+      videos = pre;
+      if (videos.length > 0) cache.set(cacheKey, { videos, timestamp: Date.now() });
     }
 
     const offset = (page - 1) * limit;

@@ -11,6 +11,7 @@
 // Caches results for 1 hour. Returns paginated, pre-sorted results.
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { resolveTier as resolveSharedTier } from './_lib/resolve-tier.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
 import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
@@ -423,6 +424,32 @@ export interface WindowStat {
 }
 
 const windowStatsCache = new Map<number, { stats: Map<string, WindowStat>; timestamp: number }>();
+// Products whose window-stats chunk FAILED, per window. Absence from `stats`
+// has two meanings — "no videos in the window" (a real zero) and "we could not
+// ask" — and only this set tells them apart.
+const windowStatsUnknown = new Map<number, Set<string>>();
+
+/**
+ * Creator and video counts for one product, or nulls when its chunk failed.
+ *
+ * The comment at the failure site has always said "the affected products
+ * report null and the UI renders an em dash". The code said `?? 0`: a failed
+ * chunk published 500 products as having 0 creators, and 0 is at or under any
+ * median, so every one of them with real sales earned an Opportunity badge
+ * ("proven demand, few creators on it") on the strength of a timeout.
+ */
+export function windowCountsFor(
+  stats: Map<string, WindowStat>,
+  unknown: Set<string> | undefined,
+  productId: string,
+): { distinct_creators: number | null; window_video_count: number | null } {
+  if (unknown?.has(productId)) return { distinct_creators: null, window_video_count: null };
+  const ws = stats.get(productId);
+  return {
+    distinct_creators: ws?.distinctCreators ?? 0,
+    window_video_count: ws?.windowVideos ?? 0,
+  };
+}
 
 // Products per RPC call. Sized empirically: at 2000 the widest window (365d)
 // still lost a chunk to the statement timeout, so it is 500 — every chunk then
@@ -472,6 +499,8 @@ export async function loadWindowStats(days: number): Promise<Map<string, WindowS
 
   const supabase = getAdminClient();
   const stats = new Map<string, WindowStat>();
+  const unknown = new Set<string>();
+  windowStatsUnknown.set(days, unknown);
 
   const ids = await loadAllProductIds(supabase);
   if (ids.length === 0) return stats;
@@ -489,6 +518,7 @@ export async function loadWindowStats(days: number): Promise<Map<string, WindowS
       console.warn(
         `  [WARN] product_window_stats(${days}) chunk ${i / WINDOW_STATS_CHUNK} failed: ${error.message}`,
       );
+      for (const id of chunk) unknown.add(String(id));
       continue;
     }
     for (const r of (data as any[]) || []) {
@@ -837,8 +867,7 @@ export async function computeTopProducts(
       ...p,
       metrics,
       topVideos,
-      distinct_creators: ws?.distinctCreators ?? 0,
-      window_video_count: ws?.windowVideos ?? 0,
+      ...windowCountsFor(windowStats, windowStatsUnknown.get(days), String(p.product_id)),
       affiliate_intensity: affiliateIntensity,
     };
   });
@@ -885,19 +914,13 @@ export async function computeTopProducts(
 // Bearer token here (lightweight verification copied from check-subscription.ts;
 // NO Stripe calls on the data path). Any missing/invalid token or lookup failure
 // degrades to 'free' — we never 401 a data request.
-const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
+// One implementation: api/_lib/resolve-tier.ts. This file used to carry its own
+// copy of a security-relevant function (one of four), without the shared
+// version's one-minute memo — so every request here paid two sequential auth
+// round trips, measured at about 400ms, before any data was read.
 async function resolveTier(req: VercelRequest): Promise<'free' | 'paid'> {
   try {
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    if (!token) return 'free';
-    const supabase = getAdminClient();
-    const { data: authData, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !authData.user) return 'free';
-    const { data, error } = await supabase.auth.admin.getUserById(authData.user.id);
-    if (error || !data.user) return 'free';
-    const sub = (data.user.app_metadata as any)?.subscription;
-    return sub?.status && ACTIVE_STATUSES.has(sub.status) ? 'paid' : 'free';
+    return await resolveSharedTier(req, getAdminClient());
   } catch {
     return 'free';
   }
@@ -978,6 +1001,54 @@ async function withCompanionWindows(
   });
 }
 
+/**
+ * The rows a caller may see, in the order they asked for.
+ *
+ * The free slice is cut FIRST, from the default ranking, and only then sorted.
+ * It used to be the other way round: all 400 rows were sorted by the caller's
+ * `sort`/`dir` and the first ten of THAT were returned. niche, days, page and
+ * limit were pinned for free callers; sort was not. Measured on production on
+ * 2026-11-12 with no token: `?sort=sale_price&dir=asc` returned ten products
+ * with no overlap with the free ten, and `?sort=revenue30d` returned the 30-day
+ * ranking — a Pro window. Ten sort keys in two directions is up to twenty
+ * different slices of the Pro list for a logged-out visitor, figures attached.
+ *
+ * A free caller can still re-order the table. They re-order their ten.
+ */
+export function rankForCaller(
+  products: any[],
+  tier: 'free' | 'paid',
+  sortBy: string,
+  sortDir: string,
+): any[] {
+  const pool = tier === 'free' ? products.slice(0, FREE_ROWS) : products;
+  if (sortBy === 'estRevenue' && sortDir === 'desc') return pool;
+  return [...pool].sort((a, b) => {
+    let aVal: number, bVal: number;
+    switch (sortBy) {
+      // -1 for an unknown, the same convention the window columns below
+      // use: it sorts under a genuine 0 rather than over it, so a product
+      // whose stats could not be read never outranks one measured at zero.
+      case 'periodViews': aVal = a.metrics.periodViews ?? -1; bVal = b.metrics.periodViews ?? -1; break;
+      case 'sold_count': aVal = a.metrics.estPeriodUnitsSold ?? -1; bVal = b.metrics.estPeriodUnitsSold ?? -1; break;
+      case 'estRevenue': aVal = a.metrics.estRevenue ?? -1; bVal = b.metrics.estRevenue ?? -1; break;
+      case 'stock_quantity': aVal = a.stock_quantity || 0; bVal = b.stock_quantity || 0; break;
+      // Lifetime units, distinct from 'sold_count' above which is the
+      // window's estimated units.
+      case 'total_sold': aVal = a.sold_count || 0; bVal = b.sold_count || 0; break;
+      case 'sale_price': aVal = a.sale_price || 0; bVal = b.sale_price || 0; break;
+      // New sortable columns. A null window sorts as -1 so "not ranked in
+      // this window" lands below a genuine $0 rather than above it.
+      case 'revenue7d': aVal = a.windows?.['7']?.revenue ?? -1; bVal = b.windows?.['7']?.revenue ?? -1; break;
+      case 'revenue30d': aVal = a.windows?.['30']?.revenue ?? -1; bVal = b.windows?.['30']?.revenue ?? -1; break;
+      case 'distinct_creators': aVal = a.distinct_creators ?? -1; bVal = b.distinct_creators ?? -1; break;
+      case 'affiliate_intensity': aVal = a.affiliate_intensity ?? -1; bVal = b.affiliate_intensity ?? -1; break;
+      default: aVal = 0; bVal = 0;
+    }
+    return sortDir === 'desc' ? bVal - aVal : aVal - bVal;
+  });
+}
+
 export default async function handler(
   req: VercelRequest,
   res: VercelResponse,
@@ -1012,11 +1083,27 @@ export default async function handler(
     if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
       products = cached.products;
     } else {
-      // Prefer the daily precomputed ranking (instant read). Fall back to live
-      // computation only if this niche/timeframe hasn't been precomputed yet.
+      // Served from the nightly precompute, and only from it — the same rule
+      // api/top-creators.ts has always had. This used to fall back to
+      // computeTopProducts() inside the request whenever the read came back
+      // empty-handed: ~2,700 sequential RPCs and about ten minutes for 'all'
+      // (measured 2026-11-13), in a function that is cut off long before that.
+      // Worse, when the reads were failing fast it produced [] and cached that
+      // for an hour, so the page said "no products" after the outage was over.
+      // And `niche` is caller-supplied: any made-up value started a compute and
+      // left an entry in this map.
       const pre = await readPrecomputed(nicheSlug, days);
-      products = pre ?? (await computeTopProducts(nicheSlug, days));
-      cache.set(cacheKey, { products, timestamp: Date.now() });
+      if (!pre) {
+        res.setHeader('Retry-After', '60');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(503).json({
+          error: 'ranking_unavailable',
+          message: 'This ranking is not available right now. This is not an answer about the data.',
+        });
+      }
+      products = pre;
+      // An empty payload is not worth remembering for an hour.
+      if (products.length > 0) cache.set(cacheKey, { products, timestamp: Date.now() });
     }
 
     // Dual-window merge. The table shows 7d AND 30d revenue side by side
@@ -1030,34 +1117,10 @@ export default async function handler(
     // absence from a top-400 payload means "not ranked", not "no sales".
     products = await withCompanionWindows(nicheSlug, days, products);
 
-    // Re-sort if requested sort differs from default
-    let sorted = products;
-    if (sortBy !== 'estRevenue' || sortDir !== 'desc') {
-      sorted = [...products].sort((a, b) => {
-        let aVal: number, bVal: number;
-        switch (sortBy) {
-          // -1 for an unknown, the same convention the window columns below
-          // use: it sorts under a genuine 0 rather than over it, so a product
-          // whose stats could not be read never outranks one measured at zero.
-          case 'periodViews': aVal = a.metrics.periodViews ?? -1; bVal = b.metrics.periodViews ?? -1; break;
-          case 'sold_count': aVal = a.metrics.estPeriodUnitsSold ?? -1; bVal = b.metrics.estPeriodUnitsSold ?? -1; break;
-          case 'estRevenue': aVal = a.metrics.estRevenue ?? -1; bVal = b.metrics.estRevenue ?? -1; break;
-          case 'stock_quantity': aVal = a.stock_quantity || 0; bVal = b.stock_quantity || 0; break;
-          // Lifetime units, distinct from 'sold_count' above which is the
-          // window's estimated units.
-          case 'total_sold': aVal = a.sold_count || 0; bVal = b.sold_count || 0; break;
-          case 'sale_price': aVal = a.sale_price || 0; bVal = b.sale_price || 0; break;
-          // New sortable columns. A null window sorts as -1 so "not ranked in
-          // this window" lands below a genuine $0 rather than above it.
-          case 'revenue7d': aVal = a.windows?.['7']?.revenue ?? -1; bVal = b.windows?.['7']?.revenue ?? -1; break;
-          case 'revenue30d': aVal = a.windows?.['30']?.revenue ?? -1; bVal = b.windows?.['30']?.revenue ?? -1; break;
-          case 'distinct_creators': aVal = a.distinct_creators ?? -1; bVal = b.distinct_creators ?? -1; break;
-          case 'affiliate_intensity': aVal = a.affiliate_intensity ?? -1; bVal = b.affiliate_intensity ?? -1; break;
-          default: aVal = 0; bVal = 0;
-        }
-        return sortDir === 'desc' ? bVal - aVal : aVal - bVal;
-      });
-    }
+    // Tier decides the rows before the caller's sort is applied — see
+    // rankForCaller. `products` is still the full ranking; it is only used
+    // below for the honest total.
+    const sorted = rankForCaller(products, tier, sortBy, sortDir);
 
     const offset = (page - 1) * limit;
     // Per-user (tiered) responses must never be shared by the CDN, which caches
@@ -1084,7 +1147,7 @@ export default async function handler(
 
     return res.json({
       products: sorted.slice(offset, offset + limit),
-      total: sorted.length, // honest full count even when the page is truncated
+      total: products.length, // honest full count even when the page is truncated
       page,
       limit,
     });

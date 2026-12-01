@@ -30,10 +30,27 @@
  */
 import { createHash } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { appleRecordActive } from './apple-subscription.js';
 
 export type Tier = 'free' | 'paid';
 
-const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
+/** Stripe subscription statuses that count as paying. Exported so the checkout
+ *  guard and the tier gate cannot disagree about who already has a plan. */
+export const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
+
+/**
+ * The one answer to "is this account Pro?". Two records can say yes: the
+ * Stripe subscription the website sells, and the Apple subscription the
+ * iPhone app sells (see apple-subscription.ts for why they are kept apart).
+ * Every gate asks here so the two cannot be honoured in one place and
+ * forgotten in another.
+ */
+export function hasPaidAccess(appMetadata: unknown, now: number = Date.now()): boolean {
+  const meta = appMetadata as Record<string, any> | null | undefined;
+  const status = meta?.subscription?.status;
+  if (status && ACTIVE_STATUSES.has(status)) return true;
+  return appleRecordActive(meta?.apple_subscription, now);
+}
 
 /**
  * Short-lived token -> tier memo.
@@ -49,6 +66,21 @@ const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
  * re-resolves.
  */
 const TIER_TTL_MS = 60_000;
+/**
+ * 'free' is remembered for far less time than 'paid'.
+ *
+ * The moment that matters is the upgrade. Someone looks at the free slice,
+ * pays, and comes back seconds later with the SAME token: a 'free' answer
+ * memoised for a minute meant the next requests still got the free slice, and
+ * the product looked like it had taken their money and unlocked nothing. In
+ * the iPhone app the purchase sheet takes about fifteen seconds, so this was
+ * the normal case there, not an edge.
+ *
+ * Ten seconds still spares a free visitor's page load its repeat lookups (a
+ * page fires several requests at once). Paid keeps the full minute: a
+ * cancellation showing up a minute late costs nothing.
+ */
+const FREE_TIER_TTL_MS = 10_000;
 const tierCache = new Map<string, { tier: Tier; expiresAt: number }>();
 
 function tokenKey(token: string): string {
@@ -79,9 +111,7 @@ export async function resolveTier(
     if (authError || !authData.user) return 'free';
     const { data, error } = await admin.auth.admin.getUserById(authData.user.id);
     if (error || !data.user) return 'free';
-    const sub = (data.user.app_metadata as any)?.subscription;
-    const tier: Tier =
-      sub?.status && ACTIVE_STATUSES.has(sub.status) ? 'paid' : 'free';
+    const tier: Tier = hasPaidAccess(data.user.app_metadata) ? 'paid' : 'free';
 
     // Only successful resolutions are memoised. A failure path returns 'free'
     // without caching, so a transient auth blip cannot pin a paying customer to
@@ -89,7 +119,10 @@ export async function resolveTier(
     if (tierCache.size > 5000) {
       for (const [k, v] of tierCache) if (now >= v.expiresAt) tierCache.delete(k);
     }
-    tierCache.set(key, { tier, expiresAt: now + TIER_TTL_MS });
+    tierCache.set(key, {
+      tier,
+      expiresAt: now + (tier === 'paid' ? TIER_TTL_MS : FREE_TIER_TTL_MS),
+    });
     return tier;
   } catch {
     return 'free';

@@ -1,6 +1,14 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import Stripe from 'stripe';
+// This import was missing from 2026-08-15 and found on 2026-11-12. Nothing caught it:
+// api/ was outside tsconfig's include, the deploy only logs type errors, and
+// the smoke test sends no token, which returns before the first use. In
+// production every expired token and every database blip threw a
+// ReferenceError here — and again in the catch block — so the endpoint
+// answered 500 instead of isPaid:false or the 503 this file exists to send.
+import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
+import { appleRecordActive } from './_lib/apple-subscription.js';
 
 // Vercel's @vercel/node builder doesn't bundle TS files outside api/ into the
 // function bundle, so shared helpers are inlined here (and in the other api/*
@@ -91,19 +99,27 @@ async function reconcileFromStripe(
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
-    const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !key) return res.json({ isPaid: false });
-
-    const supabase = createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-
     // Derive the user from the verified access token — never trust a
     // client-supplied user_id (that would let anyone read any user's status).
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    // Nobody signed in is an answer, and needs no backend to give.
     if (!token) return res.json({ isPaid: false });
+
+    // Missing configuration used to answer isPaid:false here — every paying
+    // customer told they are not paying because an environment variable was
+    // dropped in a deploy. That is "could not ask", so it is a 503, the same as
+    // an unreachable database.
+    const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) {
+      console.error('check-subscription: SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing');
+      return serveUnavailable(res);
+    }
+
+    const supabase = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { data: authData, error: authError } = await supabase.auth.getUser(token);
     // A token we cannot CHECK is different from a token that is invalid. Only
     // the second one means "free".
@@ -118,8 +134,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const meta = (data.user.app_metadata as Record<string, any>) || {};
     let sub = meta.subscription;
 
+    // Pro bought in the iPhone app. Checked first so an Apple subscriber does
+    // not trigger the Stripe self-heal below on every load.
+    const applePaid = appleRecordActive(meta.apple_subscription);
+
     // Layer B: if not already paid, attempt a throttled self-heal from Stripe.
-    if (!(sub?.status && ACTIVE_STATUSES.has(sub.status))) {
+    if (!applePaid && !(sub?.status && ACTIVE_STATUSES.has(sub.status))) {
       const last = meta.reconcile_checked_at
         ? Date.parse(meta.reconcile_checked_at)
         : 0;
@@ -142,15 +162,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
-    const isPaid = !!sub?.status && ACTIVE_STATUSES.has(sub.status);
+    const isPaid = applePaid || (!!sub?.status && ACTIVE_STATUSES.has(sub.status));
 
     // Referral attribution, surfaced for whoever ends up owning payouts. It is
     // read from user_metadata (the signup writes it there) and echoed only to
     // the authenticated owner of the account — this endpoint already derives
     // the user from a verified token, so there is nobody else to leak it to.
     const referral = (data.user.user_metadata as Record<string, any> | null)?.referral;
+    // Where the plan is managed, so a client does not send an Apple subscriber
+    // to the Stripe portal (which has no customer for them and fails).
+    const stripePaid = !!sub?.status && ACTIVE_STATUSES.has(sub.status);
     return res.json({
       isPaid,
+      ...(isPaid ? { source: stripePaid ? 'stripe' : 'apple' } : {}),
       ...(referral?.code
         ? {
             referral: {

@@ -120,9 +120,9 @@ jobs:
           KEY=$(grep -oE 'eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+' /tmp/app.js | head -1)
           if [ -z "$SB" ] || [ -z "$KEY" ]; then echo "::error::could not find the public Supabase URL/key in the bundle"; exit 1; fi
           fail=0
-          # `creators` is deliberately absent: it is readable today and is
-          # tracked separately. Add it here once it is locked.
-          for t in rankings_cache creator_rankings billing_orphans products product_snapshots product_videos video_transcripts transcript_spend search_misses product_revenue_30d apple_subscription_links; do
+          # `creators` is included after 2026-12-01-rls-hardening.sql locked
+          # it down (RLS on, no anon/authenticated grants).
+          for t in rankings_cache creator_rankings billing_orphans products product_snapshots product_videos video_transcripts transcript_spend search_misses product_revenue_30d apple_subscription_links creators; do
             code=$(curl -s -o /tmp/rows -w "%{http_code}" -m 30 -H "apikey: $KEY" -H "Authorization: Bearer $KEY" "$SB/rest/v1/$t?select=*&limit=1" || echo 000)
             rows=$(head -c 120 /tmp/rows)
             if [ "$code" = "200" ] && [ "$rows" != "[]" ]; then

@@ -1,8 +1,7 @@
 -- Two read-only RPCs for the trend / growth columns and the product-page upgrade.
 --
--- Applied to production: NOT YET. Apply with
---   psql "$SUPABASE_DB_POOLER_URL" -v ON_ERROR_STOP=1 -f migrations/manual/2026-11-12-sold-series-and-top-creators.sql
--- then change this line to the applied date. Idempotent (create or replace),
+-- Applied to production on 2026-12-01 (project ntapskfgodvynlfyulnv).
+-- Idempotent (create or replace),
 -- additive, no table or column changes, so there is nothing to roll back beyond
 -- dropping the two functions.
 --

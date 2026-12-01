@@ -263,7 +263,7 @@ export default function PlansPage() {
       <div className="mt-6 text-center">
         <a
           href="#/dashboard/billing"
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
+          className="inline-flex items-center min-h-11 text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
           onClick={(e) => {
             e.preventDefault();
             window.location.hash = '#/dashboard/billing';

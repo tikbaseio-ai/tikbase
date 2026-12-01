@@ -35,12 +35,12 @@ export function LoadingBar({ loading }: { loading: boolean }) {
   if (!loading && percent === 0) return null;
 
   return (
-    <div className="flex items-center justify-center py-32">
+    <div className="flex items-center justify-center py-24" role="status" aria-live="polite">
       <div className="flex flex-col items-center gap-4">
         <div className="relative w-14 h-14">
           {/* Background circle */}
           <svg className="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
-            <circle cx="28" cy="28" r="24" fill="none" stroke="#27272a" strokeWidth="3" />
+            <circle cx="28" cy="28" r="24" fill="none" stroke="hsl(var(--border))" strokeWidth="3" />
             <circle
               cx="28" cy="28" r="24" fill="none"
               stroke="hsl(var(--primary))"
@@ -58,7 +58,7 @@ export function LoadingBar({ loading }: { loading: boolean }) {
             </span>
           </div>
         </div>
-        <span className="text-xs text-zinc-500 font-mono">
+        <span className="text-xs text-muted-foreground font-mono">
           {percent < 100 ? 'Loading...' : 'Done'}
         </span>
       </div>

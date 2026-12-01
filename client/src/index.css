@@ -60,6 +60,8 @@
   --chart-5: 27 87% 45%;
 
   --scrim: 240 10% 4%;
+  /* Text and icons that sit on photos and video covers, in either theme. */
+  --on-media: 0 0% 100%;
   --elevate-1: rgba(0,0,0,.035);
   --elevate-2: rgba(0,0,0,.08);
   --button-outline: rgba(0,0,0,.10);

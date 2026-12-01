@@ -50,6 +50,7 @@ export default {
         warning: "hsl(var(--warning) / <alpha-value>)",
         success: "hsl(var(--success) / <alpha-value>)",
         scrim: "hsl(var(--scrim) / <alpha-value>)",
+        "on-media": "hsl(var(--on-media) / <alpha-value>)",
         secondary: {
           DEFAULT: "hsl(var(--secondary) / <alpha-value>)",
           foreground: "hsl(var(--secondary-foreground) / <alpha-value>)",

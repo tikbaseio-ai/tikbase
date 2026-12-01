@@ -11,11 +11,20 @@ import { formatCompactNumber, type ProductEstimates } from '@/lib/estimates';
 import { InfoTip } from '@/components/InfoTip';
 import { useBookmarks } from '@/lib/bookmarks';
 import { useSubscription } from '@/hooks/use-subscription';
-import { Bookmark, ExternalLink, ChevronUp, ChevronDown, TrendingUp, Lock, Package, Sparkles, Download } from 'lucide-react';
+import { Bookmark, ExternalLink, ChevronUp, ChevronDown, Lock, ShoppingBag, Sparkles, Download, LayoutGrid, List } from 'lucide-react';
 import { Sparkline } from '@/components/Sparkline';
 import { GrowthCell } from '@/components/GrowthCell';
 import { fetchTrends, TREND_RANGES, type ProductTrend, type TrendRange } from '@/lib/trends';
-import { LoadingBar } from '@/components/LoadingBar';
+import { NA } from '@/components/NA';
+import { ChipRow } from '@/components/ChipRow';
+import { SortMenu } from '@/components/SortMenu';
+import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
+import { PageHeader } from '@/components/PageHeader';
+import { ProductCard, ProductCardSkeleton } from '@/components/ProductCard';
+import { LockedPreview } from '@/components/UpgradeCard';
+import { formatMoney } from '@/lib/format';
+import { motion } from 'framer-motion';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { Link } from 'wouter';
 import { Pager } from '@/components/Pager';
@@ -101,12 +110,7 @@ async function fetchProducts(
   return result;
 }
 
-function formatRevenue(n: number): string {
-  if (n >= 1_000_000) return '$' + (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1_000) return '$' + (n / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
-  if (n > 0) return '$' + n.toFixed(2);
-  return '--';
-}
+const formatRevenue = formatMoney;
 
 // Windows that are always columns, whatever the ranking window is.
 const BASE_WINDOWS = [7, 30];
@@ -119,14 +123,9 @@ const BASE_WINDOWS = [7, 30];
  * assert a fact we do not have.
  */
 function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
-  if (!w) {
+  if (!w || !(w.revenue > 0)) {
     return (
-      <span
-        className="text-muted-foreground text-xs font-mono"
-        title="Not ranked in this window — no figure, which is not the same as zero sales."
-      >
-        —
-      </span>
+      <NA reason="Not ranked in this window, so there is no figure. That is not the same as zero sales." />
     );
   }
   return (
@@ -134,18 +133,28 @@ function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
       className="flex items-center justify-end gap-1.5"
       title={
         `${w.unitsSold.toLocaleString()} units in window` +
-        (w.hasRealPrice ? '' : ' · price estimated from category median')
+        (w.hasRealPrice ? '' : ' \u00b7 price estimated from category median')
       }
     >
       <ConfidenceDot hasRealDelta={w.hasRealDelta} hasRealPrice={w.hasRealPrice} errorBandPct={w.errorBandPct} />
-      <span className="font-mono text-xs font-semibold text-foreground">
-        {w.revenue > 0 ? `${w.hasRealPrice ? '' : '≈'}${formatRevenue(w.revenue)}` : '—'}
+      <span className="font-mono text-[13px] font-semibold text-foreground">
+        {w.hasRealPrice ? '' : '\u2248'}{formatRevenue(w.revenue)}
       </span>
     </div>
   );
 }
 
-
+// Sort choices for the compact menu. Each maps to a column key and direction.
+const SORT_CHOICES: { id: string; label: string; key: SortKey; dir: SortDir; proOnly?: boolean }[] = [
+  { id: 'rev-desc', label: 'Top sales in window', key: 'estRevenue', dir: 'desc' },
+  { id: 'rev7-desc', label: 'Sales this week', key: 'revenue7d', dir: 'desc' },
+  { id: 'rev30-desc', label: 'Sales this month', key: 'revenue30d', dir: 'desc' },
+  { id: 'sold-desc', label: 'Most sold, lifetime', key: 'total_sold', dir: 'desc' },
+  { id: 'views-desc', label: 'Most video views', key: 'periodViews', dir: 'desc' },
+  { id: 'creators-asc', label: 'Fewest creators', key: 'distinct_creators', dir: 'asc' },
+  { id: 'price-asc', label: 'Price: low to high', key: 'sale_price', dir: 'asc' },
+  { id: 'price-desc', label: 'Price: high to low', key: 'sale_price', dir: 'desc' },
+];
 
 export default function ProductsPage() {
   const [niche, setNiche] = useState(NICHES[0].slug);
@@ -166,6 +175,14 @@ export default function ProductsPage() {
   const [trends, setTrends] = useState<Record<string, ProductTrend>>({});
   const [trendsLoading, setTrendsLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [view, setView] = useState<'grid' | 'list'>(() => {
+    try { return localStorage.getItem('tikbase-products-view') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
+  });
+  function chooseView(v: 'grid' | 'list') {
+    setView(v);
+    try { localStorage.setItem('tikbase-products-view', v); } catch { /* choice lasts for this visit */ }
+  }
   // Presets compare equal windows over at most 30 days (the server rejects 90).
   const effectiveRange: TrendRange = preset && trendRange === 90 ? 30 : trendRange;
 
@@ -216,20 +233,18 @@ export default function ProductsPage() {
       })
       .catch((e: Error) => {
         if (cancelled) return;
-        // A failed preset must not leave the previous view on screen under the
-        // new preset's name.
-        if (preset) {
-          setPageProducts([]);
-          setTotal(0);
-          setPresetMeta(null);
-          setFetchFailed(e.message === 'not-ready'
-            ? 'Rankings for this category are not ready yet. Try All, or check back after the next refresh.'
-            : 'Could not load this view. Try again in a moment.');
-        }
+        // A failed request is not an empty result: the page says it could not
+        // load, and never leaves the previous view on screen under a new name.
+        setPageProducts([]);
+        setTotal(0);
+        setPresetMeta(null);
+        setFetchFailed(preset && e.message === 'not-ready'
+          ? 'Rankings for this category are not ready yet. Try All, or check back after the next refresh.'
+          : 'load-failed');
         setLoading(false);
       });
     return () => { cancelled = true; };
-  }, [niche, timeframe, page, sortKey, sortDir, preset, effectiveRange]);
+  }, [niche, timeframe, page, sortKey, sortDir, preset, effectiveRange, retry]);
 
   // Trend + growth for the rows on screen. Pro only: the server omits them for
   // free callers, so a free user is never asked and the cells show a lock.
@@ -305,55 +320,108 @@ export default function ProductsPage() {
   }
 
   const nicheLabel = NICHES.find(n => n.slug === niche)?.label ?? 'All Categories';
-  const filterSummary = [nicheLabel, preset ? '30 Days' : timeframe.label, ...(mode === 'trending' ? ['Trending'] : [])].join(' \u00b7 ');
+  const filterSummary = [nicheLabel, preset ? '30 Days' : timeframe.label, ...(mode === 'trending' ? ['Trending'] : [])].join(' · ');
+  const sortId = SORT_CHOICES.find(c => c.key === sortKey && c.dir === sortDir)?.id ?? 'rev-desc';
+  const showGrid = view === 'grid';
 
   return (
-    <div className="p-5 md:p-8" data-testid="products-page">
-      <div className="mb-5">
-        <h1 className="text-xl font-semibold text-foreground mb-1">Top Products</h1>
-        <p className="text-sm text-muted-foreground">
-          {preset
+    <div className="px-5 pb-10 pt-5 md:px-8 md:pt-8 max-w-[1500px] mx-auto" data-testid="products-page">
+      <PageHeader
+        title="Top Products"
+        subtitle={
+          preset
             ? 'Opportunity view over the top 400 products by 30-day revenue.'
             : mode === 'bestsellers'
-              ? 'The best-performing products in your selected timeframe, ranked by revenue from units sold.'
-              : 'Products with the fastest-rising TikTok video attention in your selected timeframe.'}
-        </p>
-      </div>
+              ? 'What is selling on TikTok Shop, ranked by revenue from units sold.'
+              : 'Products with the fastest-rising TikTok video attention.'
+        }
+      />
 
-      {/* Opportunity presets (Pro). Locked for free, with the paywall on click;
-          the server refuses them for free callers regardless. */}
-      <div className="mb-4 -mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto" data-testid="preset-bar">
-        <Segmented<string>
-          ariaLabel="View"
-          value={preset ?? 'all'}
-          onChange={v => {
-            if (v === 'all') { setPreset(null); return; }
-            if (!isPaid) { showPaywall('presets'); return; }
-            setPreset(v as PresetId);
+      {/* Categories, Amazon and TikTok style: one scrolling row. Pinned under the
+          top bar so the filter is never more than a thumb away. Free callers see
+          the same chips; a locked one opens the upgrade sheet. */}
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-5 px-5 md:-mx-8 md:px-8 py-2 glass border-b glass-hairline" data-testid="category-chips">
+        <ChipRow
+          ariaLabel="Category"
+          value={niche}
+          onChange={slug => {
+            if (!isPaid && slug !== 'all') { showPaywall('category_filter'); return; }
+            setNiche(slug);
           }}
-          options={[
-            { value: 'all', label: 'All', testId: 'preset-all' },
-            ...PRESETS.map(pr => ({ value: pr.id, label: pr.short, locked: !isPaid, testId: `preset-${pr.id}`, title: pr.label })),
-          ]}
+          chips={NICHES.map(n => ({
+            value: n.slug,
+            label: n.slug === 'all' ? 'All' : n.label,
+            locked: !isPaid && n.slug !== 'all',
+            testId: `chip-${n.slug}`,
+          }))}
         />
       </div>
 
+      <div className="mt-4" />
       <FilterSheet
         summary={filterSummary}
         right={
-          <button
-            onClick={exportCsv}
-            disabled={exporting || loading}
-            className="h-11 md:h-9 px-3.5 md:px-3 rounded-lg md:rounded-md text-xs font-medium border border-border bg-card text-muted-foreground hover:text-foreground inline-flex items-center justify-center gap-1.5 disabled:opacity-50 flex-shrink-0"
-            data-testid="export-csv"
-            aria-label="Export CSV"
-            title={isPaid ? 'Download this view as CSV' : 'CSV export is a Pro feature'}
-          >
-            {isPaid ? <Download size={15} /> : <Lock size={13} />}
-            <span>{exporting ? 'Exporting...' : 'Export CSV'}</span>
-          </button>
+          <div className="flex items-center gap-2 md:ml-auto">
+            <SortMenu
+              value={sortId}
+              onChange={id => {
+                const c = SORT_CHOICES.find(x => x.id === id)!;
+                if (preset) return; // the preset fixes the order
+                setSortKey(c.key); setSortDir(c.dir);
+              }}
+              options={SORT_CHOICES.map(c => ({ value: c.id, label: c.label }))}
+            />
+            <button
+              onClick={exportCsv}
+              disabled={exporting || loading}
+              className="h-11 md:h-10 w-11 md:w-auto md:px-4 rounded-full text-sm font-medium border border-card-border bg-card text-foreground shadow-soft inline-flex items-center justify-center gap-2 disabled:opacity-50 flex-shrink-0 transition-transform duration-200 ease-spring active:scale-[0.97]"
+              data-testid="export-csv"
+              aria-label="Export CSV"
+              title={isPaid ? 'Download this view as CSV' : 'CSV export is a Pro feature'}
+            >
+              {isPaid ? <Download size={15} /> : <Lock size={14} />}
+              <span className="hidden md:inline">{exporting ? 'Exporting...' : 'Export CSV'}</span>
+            </button>
+            <div role="group" aria-label="Layout" className="hidden xl:flex items-center gap-0.5 rounded-full bg-secondary p-1">
+              {([['grid', LayoutGrid, 'Grid'], ['list', List, 'List']] as const).map(([v, Icon, label]) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => chooseView(v)}
+                  aria-pressed={view === v}
+                  aria-label={`${label} view`}
+                  data-testid={`view-${v}`}
+                  className={`flex h-8 w-9 items-center justify-center rounded-full transition-[background-color,color,box-shadow] duration-200 ${
+                    view === v ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Icon size={15} />
+                </button>
+              ))}
+            </div>
+          </div>
         }
       >
+        {/* Opportunity presets (Pro). Locked for free, with the paywall on click;
+            the server refuses them for free callers regardless. */}
+        <FilterField label="View">
+          <div data-testid="preset-bar">
+            <Segmented<string>
+              ariaLabel="View"
+              value={preset ?? 'all'}
+              onChange={v => {
+                if (v === 'all') { setPreset(null); return; }
+                if (!isPaid) { showPaywall('presets'); return; }
+                setPreset(v as PresetId);
+              }}
+              options={[
+                { value: 'all', label: 'All', testId: 'preset-all' },
+                ...PRESETS.map(pr => ({ value: pr.id, label: pr.short, locked: !isPaid, testId: `preset-${pr.id}`, title: pr.label })),
+              ]}
+            />
+          </div>
+        </FilterField>
+
         <FilterField label="Ranking">
           <div className="flex items-center gap-1">
             <Segmented<'bestsellers' | 'trending'>
@@ -367,29 +435,11 @@ export default function ProductsPage() {
             />
             <InfoTip size={14} className="mx-1.5">
               <span className="font-semibold text-foreground">Best Sellers</span> ranks by
-              actual revenue from units sold in the window (real sales when available,
+              revenue from units sold in the window (real sales when available,
               otherwise estimated). <span className="font-semibold text-foreground">Trending</span> ranks
-              by fastest-rising video views. Click any column to re-sort.
+              by fastest-rising video views.
             </InfoTip>
           </div>
-        </FilterField>
-
-        <FilterField label="Category">
-          <select value={niche} aria-label="Category" onChange={e => {
-              if (!isPaid && e.target.value !== 'all') {
-                e.target.value = 'all';
-                showPaywall('category_filter');
-                return;
-              }
-              setNiche(e.target.value);
-            }}
-            className={selectClass}>
-            {NICHES.map(n => (
-              <option key={n.slug} value={n.slug} disabled={!isPaid && n.slug !== 'all'}>
-                {n.label}{!isPaid && n.slug !== 'all' ? ' (Pro)' : ''}
-              </option>
-            ))}
-          </select>
         </FilterField>
 
         <FilterField label="Timeframe">
@@ -406,8 +456,8 @@ export default function ProductsPage() {
           />
         </FilterField>
 
-        {/* Range the Trend and Growth columns are measured over: units sold in
-            the last N days against the N days before. */}
+        {/* Range the growth figure is measured over: units sold in the last N
+            days against the N days before. */}
         <FilterField label="Growth range" inlineLabel>
           <div data-testid="trend-range">
             <Segmented<string>
@@ -424,153 +474,92 @@ export default function ProductsPage() {
         </FilterField>
       </FilterSheet>
 
-      <div className="flex items-start gap-2 mb-5 text-xs text-muted-foreground leading-relaxed" data-testid="view-banner">
-        <TrendingUp size={14} className="text-muted-foreground/70 flex-shrink-0 mt-0.5" />
-        <span className="min-w-0">
-          <span className="font-mono text-foreground mr-2">{loading ? '...' : `${total.toLocaleString()} products`}</span>
-          {preset && presetMeta
-            ? <>
-                {presetMeta.criteria}{' '}
-                {presetMeta.unevaluated > 0 && preset !== 'new' && (
-                  <>
-                    {presetMeta.evaluated.toLocaleString()} of {presetMeta.pool.toLocaleString()} products
-                    had enough sales history to evaluate; the other {presetMeta.unevaluated.toLocaleString()} are
-                    not shown because we cannot measure them, not because they failed.
-                  </>
-                )}
-              </>
-            : mode === 'bestsellers'
-            ? 'Ranked by revenue from units sold in the selected timeframe. Rows marked “in period” use real day-over-day sales; “estimated” rows are modeled from views until more sales history accrues.'
-            : 'Ranked by views from TikTok videos posted within the selected timeframe. Products with no recent video activity rank lower.'}
-        </span>
-      </div>
+      <p className="mb-5 text-[13px] leading-relaxed text-muted-foreground" data-testid="view-banner">
+        <span className="font-mono font-semibold text-foreground mr-2">{loading ? '' : `${total.toLocaleString()} products`}</span>
+        {preset && presetMeta
+          ? <>
+              {presetMeta.criteria}{' '}
+              {presetMeta.unevaluated > 0 && preset !== 'new' && (
+                <>
+                  {presetMeta.evaluated.toLocaleString()} of {presetMeta.pool.toLocaleString()} products
+                  had enough sales history to evaluate; the other {presetMeta.unevaluated.toLocaleString()} are
+                  not shown because we cannot measure them, not because they failed.
+                </>
+              )}
+            </>
+          : mode === 'bestsellers'
+          ? 'Rows marked with a violet dot use real day-over-day sales; amber dots are modeled from views until more sales history accrues.'
+          : 'Ranked by views from TikTok videos posted within the selected timeframe.'}
+      </p>
 
-      {loading && <LoadingBar loading={loading} />}
+      {loading && (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5" role="status" aria-label="Loading products" data-testid="products-skeleton">
+          {Array.from({ length: 10 }, (_, i) => <ProductCardSkeleton key={i} />)}
+        </div>
+      )}
 
-      {!loading && fetchFailed && (
-        <div className="rounded-lg border border-border px-4 py-10 text-center text-sm text-muted-foreground mb-4" data-testid="view-error">
-          {fetchFailed}
+      {!loading && fetchFailed === 'load-failed' && (
+        <LoadFailed what="products" onRetry={() => setRetry(n => n + 1)} />
+      )}
+
+      {!loading && fetchFailed && fetchFailed !== 'load-failed' && (
+        <div data-testid="view-error">
+          <EmptyState icon={ShoppingBag} title="Not ready yet">{fetchFailed}</EmptyState>
         </div>
       )}
 
       {!loading && !fetchFailed && total === 0 && preset && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="preset-empty">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <Package size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">No products meet this preset today</p>
-          <p className="text-xs text-muted-foreground max-w-sm">
-            Nothing in the top 400 for this category passes the criteria above. Try All
-            categories or a different growth range.
-          </p>
-        </div>
+        <EmptyState icon={Sparkles} title="No products meet this view today" testId="preset-empty">
+          Nothing in the top 400 for this category passes the criteria above. Try All categories or a different growth range.
+        </EmptyState>
       )}
 
       {!loading && !fetchFailed && total === 0 && !preset && (
-        <div className="flex flex-col items-center text-center py-20 px-6">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <Package size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">No products in this view yet</p>
-          <p className="text-xs text-muted-foreground max-w-xs">
-            No products have recent video activity for this niche and timeframe. Try a
-            broader timeframe (like 1 Year) or switch niche to <span className="text-foreground">All</span>.
-          </p>
-        </div>
+        <EmptyState icon={ShoppingBag} title="No products in this view yet">
+          No products have recent video activity for this category and timeframe. Try a broader timeframe, or switch to All.
+        </EmptyState>
       )}
 
       {!loading && pageProducts.length > 0 && (
         <>
-          {/* Below xl a metrics table cannot fit beside the sidebar, so rows render
-              as cards: a large square thumbnail, the name, and the one number that
-              matters (30d revenue). One column on phones, two on tablets. The
-              whole card is the link (stretched from the title); the bookmark sits
-              above it. */}
-          <div className="xl:hidden grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {/* Grid: two columns on a phone, up to five on a wide screen. Always
+              used below xl, where a twelve-column metrics table cannot fit
+              beside the sidebar; at xl and up it is the default and the list
+              view is one toggle away. */}
+          <div className={`${showGrid ? '' : 'xl:hidden'} grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5`}>
             {pageProducts.map((product, idx) => {
               const rank = (page - 1) * limit + idx + 1;
-              const price = product.sale_price || 0;
-              const w30 = product.windows?.['30'];
-              const w7 = product.windows?.['7'];
-              const bookmarked = isProductBookmarked(product.product_id);
               return (
-                <div
+                <motion.div
                   key={product.product_id}
-                  className="relative flex gap-4 rounded-xl border border-border bg-card p-3 active:bg-secondary/30 transition-colors"
-                  data-testid={`product-card-${product.product_id}`}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(idx, 11) * 0.025 }}
                 >
-                  {/* Through the cache-through proxy: signed CDN urls in the
-                      payload 403 once the signature lapses. */}
-                  <Thumb
-                    src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`}
-                    className="w-28 h-28 sm:w-32 sm:h-32 flex-shrink-0 rounded-lg"
-                  >
-                    <span className={`absolute top-1.5 left-1.5 inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-md text-[11px] font-mono font-bold ${
-                      rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-background/80 text-foreground'}`}>
-                      {rank}
-                    </span>
-                  </Thumb>
-                  <div className="min-w-0 flex-1 flex flex-col">
-                    <Link
-                      href={productDetailPath(product.product_id)}
-                      className="text-sm font-medium text-foreground leading-snug line-clamp-2 pr-9 no-underline after:absolute after:inset-0 after:content-['']"
-                    >
-                      {product.title}
-                    </Link>
-                    {product.seller_name && (
-                      <p className="text-xs text-muted-foreground truncate mt-1">{product.seller_name}</p>
-                    )}
-                    <div className="mt-auto pt-2">
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        {w30 ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <ConfidenceDot hasRealDelta={w30.hasRealDelta} hasRealPrice={w30.hasRealPrice} errorBandPct={w30.errorBandPct} />
-                            <span className="font-mono text-xl font-semibold text-foreground leading-none">
-                              {w30.revenue > 0 ? `${w30.hasRealPrice ? '' : '≈'}${formatRevenue(w30.revenue)}` : '—'}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="font-mono text-xl text-muted-foreground leading-none">—</span>
-                        )}
-                        <span className="text-xs text-muted-foreground">30d</span>
-                        {product.opportunity && (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-primary-bright">
-                            <Sparkles size={11} /> Opportunity
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-1.5 font-mono flex flex-wrap gap-x-3">
-                        <span>{price > 0 ? `$${price.toFixed(2)}` : '—'}</span>
-                        <span>7d {w7 && w7.revenue > 0 ? formatRevenue(w7.revenue) : '—'}</span>
-                        <span>{product.distinct_creators == null ? '—' : product.distinct_creators.toLocaleString()} creators</span>
-                      </p>
-                      {isPaid && (
-                        <p className="text-xs text-muted-foreground mt-1 inline-flex items-center gap-1.5">
-                          {effectiveRange}d growth <GrowthCell trend={trends[product.product_id]} range={effectiveRange} />
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleProductBookmark(product)}
-                    aria-label={bookmarked ? 'Remove from saved' : 'Save product'}
-                    aria-pressed={bookmarked}
-                    className="absolute top-1 right-1 z-10 h-11 w-11 flex items-center justify-center rounded-lg"
-                  >
-                    <Bookmark size={18} className={bookmarked ? 'text-primary fill-primary' : 'text-muted-foreground'} />
-                  </button>
-                </div>
+                  <ProductCard
+                    product={product}
+                    rank={rank}
+                    saved={isProductBookmarked(product.product_id)}
+                    onToggleSave={() => toggleProductBookmark(product)}
+                    isPaid={isPaid}
+                    trend={trends[product.product_id]}
+                    trendLoading={trendsLoading}
+                    trendRange={effectiveRange}
+                    onLockedGrowth={() => showPaywall('trends')}
+                    priority={idx < 4}
+                  />
+                </motion.div>
               );
             })}
           </div>
 
-          <div className="hidden xl:block rounded-xl border border-border bg-card overflow-x-auto">
+          {!showGrid && (
+          <div className="hidden xl:block surface overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border">
-                  <th className="text-left py-3.5 px-4 font-medium text-[11px] text-muted-foreground w-12">#</th>
-                  <th className="text-left py-3.5 px-4 font-medium text-[11px] text-muted-foreground min-w-[260px]">Product</th>
+                  <th className="text-left py-3 px-4 font-medium text-[11px] text-muted-foreground w-12">#</th>
+                  <th className="text-left py-3 px-4 font-medium text-[11px] text-muted-foreground min-w-[260px]">Product</th>
                   <SortHeader
                     label="Price"
                     sortKeyVal="sale_price"
@@ -580,9 +569,9 @@ export default function ProductsPage() {
                     label="7d GMV"
                     sortKeyVal="revenue7d"
                     tip={<>Revenue from units sold in the last 7 days. The dot is confidence:
-                      <span className="text-primary-bright">violet</span> = measured from a real
+                      <span className="text-primary-bright"> violet</span> = measured from a real
                       sales snapshot, <span className="text-warning">amber</span> = modeled from views.
-                      “—” means the product isn’t ranked in that window, which is not the same as
+                      N/A means the product is not ranked in that window, which is not the same as
                       zero sales.</>}
                   />
                   <SortHeader
@@ -596,7 +585,7 @@ export default function ProductsPage() {
                     <SortHeader
                       label={`${extraWindow}d GMV`}
                       sortKeyVal="estRevenue"
-                      tip={`Revenue from units sold in the last ${extraWindow} days — the window you have selected, which is also what the ranking uses.`}
+                      tip={`Revenue from units sold in the last ${extraWindow} days. This is the window you have selected, and what the ranking uses.`}
                     />
                   )}
                   <th className="py-3 px-3 font-medium text-[11px] text-muted-foreground">
@@ -604,7 +593,7 @@ export default function ProductsPage() {
                       Growth {effectiveRange}d
                       <InfoTip size={11}>
                         Units sold in the last {effectiveRange} days against the {effectiveRange} days
-                        before, from our daily sales snapshots. “—” means we cannot measure it
+                        before, from our daily sales snapshots. N/A means we cannot measure it
                         (no history, history shorter than {effectiveRange * 2} days, or under 10 units in
                         the earlier window). It never means 0%. Pro.
                       </InfoTip>
@@ -622,33 +611,33 @@ export default function ProductsPage() {
                   <SortHeader
                     label="Total Sold"
                     sortKeyVal="total_sold"
-                    tip="Lifetime units sold as reported by TikTok Shop — not the window figure."
+                    tip="Lifetime units sold as reported by TikTok Shop, not the window figure."
                   />
                   <SortHeader
                     className="hidden 2xl:table-cell"
                     label="In Stock"
                     sortKeyVal="stock_quantity"
                     tip={<>Units currently in stock, when TikTok reports them. Mostly it does not:
-                      46,195 of 47,962 products report 0, which is indistinguishable from “not
-                      reported”, so 0 renders as “—” rather than claiming the item is sold out.
+                      46,195 of 47,962 products report 0, which is indistinguishable from not
+                      reported, so 0 renders as N/A rather than claiming the item is sold out.
                       Treat a present number as a signal and an absent one as no information.</>}
                   />
                   <SortHeader
                     className="hidden md:table-cell"
                     label="Creators"
                     sortKeyVal="distinct_creators"
-                    tip="Distinct creators who posted about this product inside the ranking window — at 30 days this is creators per month. Low creators against proven sales is the opportunity signal."
+                    tip="Distinct creators who posted about this product inside the ranking window (at 30 days this is creators per month). Low creators against proven sales is the opportunity signal."
                   />
                   <th className="hidden 2xl:table-cell py-3 px-3 font-medium text-[11px] text-muted-foreground">
                     <div className="flex items-center gap-1 justify-end">
                       Affiliate&nbsp;%
                       <InfoTip size={11}>
-                        Share of this window’s videos carrying TikTok’s “Creator earns commission”
-                        label. It replaces commission rate, which TikTok does not populate — of
+                        Share of this window&rsquo;s videos carrying TikTok&rsquo;s &ldquo;Creator earns commission&rdquo;
+                        label. It replaces commission rate, which TikTok does not populate: of
                         47,837 products, zero carry a commission rate above zero.
                         <span className="block mt-1">
                           A LOWER BOUND: only 53.5% of video rows carry any ad label, and a missing
-                          label is not proof a video was unpaid. “—” means no videos in the window.
+                          label is not proof a video was unpaid. N/A means no videos in the window.
                         </span>
                       </InfoTip>
                     </div>
@@ -659,7 +648,7 @@ export default function ProductsPage() {
                     sortKeyVal="periodViews"
                     tip="TikTok views from videos posted within the ranking window. This is what the Trending mode sorts by."
                   />
-                  <th className="py-3.5 px-4 w-10"></th>
+                  <th className="py-3 px-4 w-12"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -669,13 +658,10 @@ export default function ProductsPage() {
                   const price = product.sale_price || 0;
                   const bookmarked = isProductBookmarked(product.product_id);
 
-                  // Top 5 videos pre-sorted by server
-                  const displayVideos = product.topVideos || [];
-
                   return (
-                    <tr key={product.product_id} className="hover:bg-secondary/30 transition-colors">
+                    <tr key={product.product_id} className="hover:bg-secondary/50 transition-colors">
                       <td className="py-3.5 px-4">
-                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded text-[10px] font-mono font-bold ${
+                        <span className={`inline-flex items-center justify-center min-w-6 h-6 px-1.5 rounded-full text-[11px] font-mono font-bold ${
                           rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
                           {rank}
                         </span>
@@ -685,13 +671,13 @@ export default function ProductsPage() {
                         <div className="flex items-center gap-3">
                           <Thumb
                             src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`}
-                            className="w-14 h-14 rounded-lg flex-shrink-0"
+                            className="w-14 h-14 rounded-xl flex-shrink-0"
                           />
                           <div className="min-w-0">
                             <div className="flex items-start gap-1.5">
                               <Link
                                 href={productDetailPath(product.product_id)}
-                                className="text-[13px] font-medium text-foreground line-clamp-2 leading-snug hover:text-primary transition-colors"
+                                className="text-[13px] font-medium text-foreground line-clamp-2 leading-snug hover:text-primary-bright transition-colors no-underline"
                                 data-testid={`product-link-${product.product_id}`}
                               >
                                 {product.title}
@@ -700,24 +686,22 @@ export default function ProductsPage() {
                                   of the product, not another metric column. */}
                               {product.opportunity && (
                                 <span
-                                  className="inline-flex items-center gap-0.5 flex-shrink-0 mt-px px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wide border border-primary/40 text-primary-bright bg-primary/10"
+                                  className="inline-flex items-center gap-0.5 flex-shrink-0 mt-px px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary/12 text-primary-bright"
                                   title="Opportunity: measured sales in this window's top revenue quartile, promoted by fewer creators than the median product on this page. Proven demand, little competition."
                                   data-testid="opportunity-badge"
                                 >
-                                  <Sparkles size={8} /> Opportunity
+                                  <Sparkles size={9} /> Opportunity
                                 </span>
                               )}
                             </div>
-                            {/* Shop name — the pro's hierarchy leads with who is
-                                selling, not just what. 77% of products carry it. */}
                             {product.seller_name && (
-                              <p className="text-[10px] text-muted-foreground truncate mt-0.5">
+                              <p className="text-[11px] text-muted-foreground truncate mt-0.5">
                                 {/* Addressed by name: these rows come from the
                                     precomputed payload, which carries the shop
                                     name but not its id. The API resolves it. */}
                                 <Link
                                   href={brandProfilePath(`name:${product.seller_name}`)}
-                                  className="hover:text-primary transition-colors"
+                                  className="hover:text-foreground transition-colors no-underline"
                                   data-testid="product-row-brand-link"
                                 >
                                   {product.seller_name}
@@ -729,125 +713,132 @@ export default function ProductsPage() {
                                 href={isPaid ? product.product_url : undefined}
                                 onClick={e => { if (!isPaid) { e.preventDefault(); showPaywall('product_detail'); } }}
                                 target="_blank" rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[10px] text-primary hover:underline mt-0.5 cursor-pointer"
+                                className="inline-flex items-center gap-1 text-[11px] text-primary-bright hover:underline mt-0.5 cursor-pointer"
                               >
-                                <ExternalLink size={9} /> View
+                                <ExternalLink size={10} /> View on TikTok Shop
                               </a>
                             )}
                           </div>
                         </div>
                       </td>
 
-                      {/* Price */}
                       <td className="py-3.5 px-4 text-right">
-                        <span className="font-mono text-xs font-medium text-foreground">
-                          {price > 0 ? `$${price.toFixed(2)}` : '—'}
-                        </span>
+                        {price > 0 ? (
+                          <span className="font-mono text-[13px] font-medium text-foreground">${price.toFixed(2)}</span>
+                        ) : (
+                          <NA reason="TikTok has not reported a price for this product" />
+                        )}
                       </td>
 
-                      {/* 7d / 30d GMV — always both, whatever the ranking window */}
-                      <td className="py-3.5 px-4 text-right">
-                        <GmvCell w={product.windows?.['7']} />
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <GmvCell w={product.windows?.['30']} />
-                      </td>
+                      {/* 7d / 30d GMV: always both, whatever the ranking window */}
+                      <td className="py-3.5 px-4 text-right"><GmvCell w={product.windows?.['7']} /></td>
+                      <td className="py-3.5 px-4 text-right"><GmvCell w={product.windows?.['30']} /></td>
                       {extraWindow && (
-                        <td className="py-3.5 px-4 text-right">
-                          <GmvCell w={product.windows?.[String(extraWindow)]} />
-                        </td>
+                        <td className="py-3.5 px-4 text-right"><GmvCell w={product.windows?.[String(extraWindow)]} /></td>
                       )}
 
                       {/* Growth and trend. Free: a lock (the server sends none).
-                          Pro: the measured figure or an em dash, never 0%. */}
+                          Pro: the measured figure or N/A, never 0%. */}
                       <td className="py-3.5 px-3 text-right">
                         {!isPaid ? (
-                          <button onClick={() => showPaywall('trends')} aria-label="Unlock growth">
-                            <Lock size={11} className="text-muted-foreground" />
+                          <button onClick={() => showPaywall('trends')} aria-label="Unlock growth" className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary">
+                            <Lock size={12} className="text-muted-foreground" />
                           </button>
                         ) : trendsLoading && !trends[product.product_id] ? (
-                          <span className="text-muted-foreground text-xs font-mono">…</span>
+                          <span className="inline-block h-5 w-12 rounded-full bg-muted shimmer" aria-hidden="true" />
                         ) : (
                           <GrowthCell trend={trends[product.product_id]} range={effectiveRange} />
                         )}
                       </td>
                       <td className="py-3.5 px-3 text-right">
                         {!isPaid ? (
-                          <button onClick={() => showPaywall('trends')} aria-label="Unlock trend">
-                            <Lock size={11} className="text-muted-foreground" />
+                          <button onClick={() => showPaywall('trends')} aria-label="Unlock trend" className="inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-secondary">
+                            <Lock size={12} className="text-muted-foreground" />
                           </button>
                         ) : trends[product.product_id] ? (
                           <Sparkline points={trends[product.product_id].points} />
+                        ) : trendsLoading ? (
+                          <span className="inline-block h-5 w-16 rounded-full bg-muted shimmer" aria-hidden="true" />
                         ) : (
-                          <span className="text-muted-foreground text-xs font-mono">{trendsLoading ? '…' : '—'}</span>
+                          <NA />
                         )}
                       </td>
 
                       {/* Total sold (lifetime) */}
                       <td className="py-3.5 px-4 text-right">
-                        <span className="font-mono text-xs text-foreground">
-                          {product.sold_count > 0 ? formatCompactNumber(product.sold_count) : '—'}
-                        </span>
+                        {product.sold_count > 0 ? (
+                          <span className="font-mono text-[13px] text-foreground">{formatCompactNumber(product.sold_count)}</span>
+                        ) : (
+                          <NA reason="TikTok reports no lifetime sales count for this product" />
+                        )}
                       </td>
 
                       {/* In stock */}
                       <td className="hidden 2xl:table-cell py-3.5 px-4 text-right">
-                        <span className="font-mono text-xs text-foreground">
-                          {product.stock_quantity != null && product.stock_quantity > 0
-                            ? formatCompactNumber(product.stock_quantity)
-                            : '—'}
-                        </span>
+                        {product.stock_quantity != null && product.stock_quantity > 0 ? (
+                          <span className="font-mono text-[13px] text-foreground">{formatCompactNumber(product.stock_quantity)}</span>
+                        ) : (
+                          <NA reason="TikTok does not report stock for this product" />
+                        )}
                       </td>
 
                       {/* Creators in window. ZERO IS A REAL VALUE here and is
-                          printed as 0, not a dash: "nobody is posting about a
-                          product that is measurably selling" is precisely the
-                          opportunity signal, and a dash would read as "unknown"
-                          and hide it. Only a missing field dashes. */}
+                          printed as 0: "nobody is posting about a product that
+                          is measurably selling" is precisely the opportunity
+                          signal, and N/A would read as "unknown" and hide it.
+                          Only a missing field is N/A. */}
                       <td className="hidden md:table-cell py-3.5 px-4 text-right">
-                        <span
-                          className="font-mono text-xs text-foreground"
-                          title={
-                            (product.window_video_count ?? 0) +
-                            ' video(s) in the ranking window from ' +
-                            (product.distinct_creators ?? 0) + ' distinct creator(s)'
-                          }
-                        >
-                          {product.distinct_creators == null
-                            ? '—'
-                            : product.distinct_creators.toLocaleString()}
-                        </span>
-                      </td>
-
-                      {/* Affiliate intensity — null (no window videos) shows a
-                          dash, never 0%, which would claim nobody was paid. */}
-                      <td className="hidden 2xl:table-cell py-3.5 px-4 text-right">
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {product.affiliate_intensity == null
-                            ? '—'
-                            : `${Math.round(product.affiliate_intensity * 100)}%`}
-                        </span>
-                      </td>
-
-                      {/* Views — the Trending ranking signal */}
-                      <td className="hidden md:table-cell py-3.5 px-4 text-right">
-                        {/* An em dash covers both "no views" and "we could not
-                            read them"; the tooltip is what tells them apart,
-                            because a zero and an unknown must not look alike. */}
-                        <div title={m.viewsUnknown
-                          ? 'View stats could not be read for this product on the last refresh — this is not zero views'
-                          : (m.periodViews ?? 0).toLocaleString() + ' views from ' + (m.periodVideoCount ?? 0) + ' videos posted in this window\n' + (m.totalViews ?? 0).toLocaleString() + ' total views all-time'}>
-                          <span className="font-mono text-xs text-foreground">
-                            {(m.periodViews ?? 0) > 0 ? formatCompactNumber(m.periodViews!) : (
-                              (m.totalViews ?? 0) > 0 ? <span className="text-zinc-500">{formatCompactNumber(m.totalViews!)}</span> : <span className="text-zinc-500">—</span>
-                            )}
+                        {product.distinct_creators == null ? (
+                          <NA reason="We could not count creators for this product on the last refresh" />
+                        ) : (
+                          <span
+                            className="font-mono text-[13px] text-foreground"
+                            title={
+                              (product.window_video_count ?? 0) +
+                              ' video(s) in the ranking window from ' +
+                              product.distinct_creators + ' distinct creator(s)'
+                            }
+                          >
+                            {product.distinct_creators.toLocaleString()}
                           </span>
-                        </div>
+                        )}
+                      </td>
+
+                      {/* Affiliate intensity: null (no window videos) is N/A, never 0%, which would claim nobody was paid. */}
+                      <td className="hidden 2xl:table-cell py-3.5 px-4 text-right">
+                        {product.affiliate_intensity == null ? (
+                          <NA reason="No videos in this window to measure" />
+                        ) : (
+                          <span className="font-mono text-[13px] text-muted-foreground">{Math.round(product.affiliate_intensity * 100)}%</span>
+                        )}
+                      </td>
+
+                      {/* Views: the Trending ranking signal. N/A covers both "no
+                          views" and "could not read them"; the tooltip tells
+                          them apart, because a zero and an unknown must not
+                          look alike. */}
+                      <td className="hidden md:table-cell py-3.5 px-4 text-right">
+                        {(m.periodViews ?? 0) > 0 ? (
+                          <span
+                            className="font-mono text-[13px] text-foreground"
+                            title={(m.periodViews ?? 0).toLocaleString() + ' views from ' + (m.periodVideoCount ?? 0) + ' videos posted in this window'}
+                          >
+                            {formatCompactNumber(m.periodViews!)}
+                          </span>
+                        ) : (m.totalViews ?? 0) > 0 ? (
+                          <span className="font-mono text-[13px] text-muted-foreground" title={(m.totalViews ?? 0).toLocaleString() + ' total views all-time; none from videos posted in this window'}>
+                            {formatCompactNumber(m.totalViews!)}
+                          </span>
+                        ) : (
+                          <NA reason={m.viewsUnknown
+                            ? 'View stats could not be read for this product on the last refresh. This is not zero views.'
+                            : 'No videos found for this product yet'} />
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <button onClick={() => toggleProductBookmark(product)} className="w-9 h-9 rounded-md flex items-center justify-center hover:bg-secondary transition-colors" aria-label="Save product">
-                          <Bookmark size={14} className={bookmarked ? 'text-primary fill-primary' : 'text-muted-foreground'} />
+                        <button onClick={() => toggleProductBookmark(product)} className="w-11 h-11 -my-2 rounded-full flex items-center justify-center hover:bg-secondary transition-colors" aria-label="Save product">
+                          <Bookmark size={16} className={bookmarked ? 'text-primary fill-primary' : 'text-muted-foreground'} />
                         </button>
                       </td>
                     </tr>
@@ -856,17 +847,25 @@ export default function ProductsPage() {
               </tbody>
             </table>
           </div>
+          )}
 
-          {/* Free tier sees the real top 10, then one upsell to the full list.
-              Paid tier keeps normal pagination. */}
+          {/* Free tier sees the real top 10, then a blurred glimpse of what
+              follows and one upsell to the full list. The blurred tiles are
+              empty structure, never rows the server withheld. Paid tier keeps
+              normal pagination. */}
           {!isPaid ? (
-            <div className="mt-6 mb-4">
-              <UpgradeCard
+            <div className="mt-8 mb-4">
+              <LockedPreview
                 testId="upsell-products"
+                minHeight={320}
                 title={`Unlock ${Math.max(0, total - pageProducts.length).toLocaleString()}+ more products`}
                 description="See everything selling right now, with every category and timeframe."
                 onClick={() => showPaywall('top_products')}
-              />
+              >
+                <div className="grid grid-cols-2 gap-x-3 gap-y-7 md:grid-cols-4">
+                  {Array.from({ length: 4 }, (_, i) => <ProductCardSkeleton key={i} />)}
+                </div>
+              </LockedPreview>
             </div>
           ) : totalPages > 1 ? (
             <Pager page={page} totalPages={totalPages} onPage={setPage} />

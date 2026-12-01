@@ -1,4 +1,5 @@
 import type { TrendPoint } from '@/lib/trends';
+import { NA } from '@/components/NA';
 
 /**
  * Units-per-day line for one product. Pure SVG: a list of 50 rows should not
@@ -7,8 +8,8 @@ import type { TrendPoint } from '@/lib/trends';
  * Colour comes from currentColor, so the caller sets it with text-primary and
  * the accent stays defined in exactly one place (--primary).
  *
- * Fewer than 3 points is not a trend. It renders an em dash rather than a
- * two-point line that looks like a finding.
+ * Fewer than 3 points is not a trend. It renders N/A rather than a two-point
+ * line that looks like a finding.
  */
 export function Sparkline({
   points,
@@ -22,7 +23,7 @@ export function Sparkline({
   className?: string;
 }) {
   if (points.length < 3) {
-    return <span className="text-zinc-600 text-xs font-mono" title="Not enough daily snapshots to draw a trend.">—</span>;
+    return <NA reason="Not enough daily snapshots to draw a trend yet" />;
   }
   const pad = 2;
   const max = Math.max(...points.map((p) => p.u), 1);

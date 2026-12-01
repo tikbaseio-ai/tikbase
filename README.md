@@ -50,7 +50,7 @@ The historical snapshot budget is 1,500 hot products plus 4,500 from the rotatio
 
 `node pipeline/tikbase-daily-refresh.js --preflight-only` checks the balance and exits without collecting.
 
-A stamp older than 48 hours is shown as a warning on the landing page and on every dashboard page.
+The stamp shows as a quiet "Data refreshed <date>" line in the footer of the landing page and the dashboard. A stamp older than 48 hours, or a missing one, falls back to a calm "Rankings are rebuilt each night" line (in the app it names the date of the last completed refresh); there is no warning banner.
 
 ## Migrations
 

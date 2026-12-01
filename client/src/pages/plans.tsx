@@ -1,35 +1,41 @@
 import { useState } from 'react';
-import { Check, X, Tag, Loader2 } from 'lucide-react';
+import { Check, Minus, Tag, Loader2 } from 'lucide-react';
+import { NICHES_NO_ALL } from '@/lib/supabase';
 import { useSubscription } from '@/hooks/use-subscription';
 import { useAuth } from '@/lib/auth';
 
-// Checked against what the API actually enforces, feature by feature, rather
-// than inherited from the #19-era copy. Two claims were removed because they
-// are not true: "Export data (CSV)" — there is no CSV export anywhere in the
-// codebase — and "Unlimited bookmarks" as a Pro perk, when free users have the
-// same unlimited bookmarks. Selling a button that does not exist is the fastest
-// way to earn a refund request.
-//
-// Free-tier numbers are the server-side constants: FREE_ROWS 10 in
-// api/top-products.ts, 5 creators, 3 videos, FREE_PRODUCTS 3 on a brand or
-// creator page.
-const FEATURES = [
-  { name: "Today's top 10 products, all categories, 7-day window", free: true, pro: true },
-  { name: 'Product, creator and brand search', free: true, pro: true },
-  { name: 'Saved products and videos', free: true, pro: true },
-  { name: 'All 400 ranked products per category', free: false, pro: true },
-  { name: 'All 20 categories', free: false, pro: true },
-  { name: 'Every timeframe: 7d, 14d, 30d, 90d, 180d, 1 year', free: false, pro: true },
-  { name: '7-day and 30-day GMV, with measured-vs-modeled confidence', free: false, pro: true },
-  { name: 'Opportunity badges — proven demand, few creators on it', free: false, pro: true },
-  { name: 'Top Affiliates leaderboard with modeled creator GMV', free: false, pro: true },
-  { name: 'Creator profiles — full catalogue and top videos', free: false, pro: true },
-  { name: 'Brand pages — a shop\u2019s whole catalogue and its 30-day GMV', free: false, pro: true },
-  { name: 'Every video driving a product, not just the first three', free: false, pro: true },
-  { name: 'Video scripts — the spoken transcript of any video', free: false, pro: true },
-  // Was "Stock levels and price history". Stock is on every product row; a
-  // price history view has never been built, so it is not listed.
-  { name: 'Stock levels', free: false, pro: true },
+// Checked against what the API enforces, row by row. A row says what each tier
+// gets from the server today, so nothing is listed as Pro unless the API
+// withholds it from a free caller:
+//   - api/top-products.ts and api/top-videos.ts pin free to All categories, the
+//     7-day window and the top 10 (FREE_ROWS); the 7-day and 30-day revenue
+//     windows, stock and Opportunity badges are in every row for every caller.
+//   - api/top-creators.ts pins free to the top 5 of All, 30 days, GMV included.
+//   - api/creator-profile.ts and api/brand-profile.ts cut free to 3 products
+//     (and 3 top videos on a creator); modeled GMV is paid-only on both.
+//   - api/product-detail.ts gives free 3 videos and 3 creators without views;
+//     GMV is paid-only. api/product-trends.ts returns nothing to free.
+//   - api/export-products.ts (CSV export) and api/video-transcript.ts are paid.
+// The category count is derived from NICHES, not typed, so it cannot go stale.
+const CATEGORY_COUNT = NICHES_NO_ALL.length;
+
+interface Row { name: string; free: string | false; pro: string }
+const ROWS: Row[] = [
+  { name: 'Top products', free: 'Top 10, all categories, last 7 days', pro: 'Top 400 per category' },
+  { name: 'Top videos', free: 'Top 10, last 7 days', pro: 'Top 300 per category and timeframe' },
+  { name: 'Categories', free: 'All categories view only', pro: `All ${CATEGORY_COUNT} categories` },
+  { name: 'Timeframes', free: '7 days', pro: '7, 14, 30, 90, 180 days and 1 year' },
+  { name: 'Sales estimates, 7-day and 30-day', free: 'Included, with measured vs modeled confidence', pro: 'Included, with measured vs modeled confidence' },
+  { name: 'Opportunity badges and stock levels', free: 'Included', pro: 'Included' },
+  { name: 'Growth, trend and the daily sales chart', free: false, pro: 'Units against the prior period, from daily snapshots' },
+  { name: 'Opportunity views', free: false, pro: 'High potential, Rapid growth and New to TikBase' },
+  { name: 'CSV export', free: false, pro: 'Download any product view as a spreadsheet' },
+  { name: 'Top creators leaderboard', free: 'Top 5, all categories, 30 days', pro: 'Full leaderboard, every category, 7 and 30 days' },
+  { name: 'Creator profiles', free: 'First 3 products and top 3 videos', pro: 'Full catalogue, top videos and modeled GMV' },
+  { name: 'Brand pages', free: 'First 3 products', pro: 'Full catalogue and 30-day modeled GMV' },
+  { name: 'Product pages', free: '3 videos and 3 creators', pro: 'Every video, creator views and affiliate counts, modeled GMV' },
+  { name: 'Video scripts', free: false, pro: 'The spoken transcript of any video' },
+  { name: 'Search, saved products and videos', free: 'Included', pro: 'Included' },
 ];
 
 // Published list prices, checked 2026-11-12, logged in, US. These are
@@ -94,122 +100,94 @@ export default function PlansPage() {
   }
 
   return (
-    <div className="p-5 md:p-8 max-w-4xl mx-auto" data-testid="plans-page">
+    <div className="px-5 pb-12 pt-5 md:px-8 md:pt-8 max-w-5xl mx-auto" data-testid="plans-page">
       <div className="mb-8 text-center">
-        <h1 className="text-xl font-semibold text-foreground mb-1">Plans</h1>
-        <p className="text-sm text-muted-foreground">
-          Choose the plan that fits your needs
-        </p>
+        <h1 className="headline text-foreground">Plans</h1>
+        <p className="mt-3 text-[17px] text-muted-foreground">Start free. Upgrade when you want the full numbers.</p>
       </div>
 
       {/* Billing toggle */}
-      <div className="flex items-center justify-center gap-3 mb-8">
-        <span
-          className={`text-sm font-medium ${!annual ? 'text-foreground' : 'text-muted-foreground'}`}
-        >
-          Monthly
-        </span>
+      <div className="mb-8 flex items-center justify-center gap-3">
+        <span className={`text-sm font-medium ${!annual ? 'text-foreground' : 'text-muted-foreground'}`}>Monthly</span>
         <button
           onClick={() => setAnnual(!annual)}
-          className={`relative w-11 h-6 rounded-full transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
-            annual ? 'bg-primary' : 'bg-muted'
+          role="switch"
+          aria-checked={annual}
+          aria-label="Bill yearly"
+          className={`relative h-8 w-14 rounded-full transition-colors duration-300 before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] ${
+            annual ? 'bg-primary' : 'bg-muted-foreground/30'
           }`}
           data-testid="billing-toggle"
         >
-          <div
-            className={`absolute top-0.5 w-5 h-5 rounded-full transition-transform ${
-              annual ? 'translate-x-[22px] bg-primary-foreground' : 'translate-x-0.5 bg-foreground'
+          <span
+            className={`absolute top-1 h-6 w-6 rounded-full bg-card shadow-soft transition-transform duration-300 ease-spring ${
+              annual ? 'translate-x-7' : 'translate-x-1'
             }`}
           />
         </button>
-        <span
-          className={`text-sm font-medium ${annual ? 'text-foreground' : 'text-muted-foreground'}`}
-        >
-          Annual
-        </span>
+        <span className={`text-sm font-medium ${annual ? 'text-foreground' : 'text-muted-foreground'}`}>Yearly</span>
         {annual && (
-          <span className="text-xs font-mono font-bold text-primary-bright bg-primary/10 px-2 py-0.5 rounded">
+          <span className="rounded-full bg-primary/12 px-2.5 py-0.5 font-mono text-xs font-bold text-primary-bright">
             Save {savingsPercent}%
           </span>
         )}
       </div>
 
       {/* Plan cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
         {/* Free */}
-        <div className="rounded-lg border border-border bg-card p-6" data-testid="plan-free">
-          <h2 className="text-lg font-semibold text-foreground mb-1">Free</h2>
-          <p className="text-sm text-muted-foreground mb-4">Basic access to TikBase</p>
-          <div className="mb-6">
-            <span className="text-3xl font-bold font-mono text-foreground">$0</span>
-            <span className="text-sm text-muted-foreground ml-1">/mo</span>
+        <div className="surface flex flex-col p-7 md:p-9" data-testid="plan-free">
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">Free</h2>
+          <p className="mt-1 text-sm text-muted-foreground">A real slice of the rankings.</p>
+          <div className="mb-6 mt-6">
+            <span className="num-xl">$0</span>
+            <span className="ml-1.5 text-sm text-muted-foreground">/mo</span>
           </div>
           {/* Not a button: it never did anything. And it only says "Current
               Plan" once the server has actually said so; it used to say it to
               Pro customers too. */}
           <div
-            className="w-full h-11 rounded-md border border-border text-sm font-medium text-foreground flex items-center justify-center mb-6"
+            className="mt-auto flex h-12 w-full items-center justify-center rounded-full border border-border text-[15px] font-semibold text-foreground"
             data-testid="btn-current-plan"
           >
-            {isPaid ? 'Included in Pro' : subscriptionStatus === 'known' ? 'Current Plan' : 'Free'}
+            {isPaid ? 'Included in Pro' : subscriptionStatus === 'known' ? 'Current plan' : 'Free'}
           </div>
-          <ul className="space-y-3">
-            {FEATURES.map(f => (
-              <li key={f.name} className="flex items-center gap-2.5">
-                {f.free ? (
-                  <Check size={14} className="text-primary flex-shrink-0" />
-                ) : (
-                  <X size={14} className="text-muted-foreground/40 flex-shrink-0" />
-                )}
-                <span
-                  className={`text-sm ${
-                    f.free ? 'text-foreground' : 'text-muted-foreground/60'
-                  }`}
-                >
-                  {f.name}
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
 
         {/* Pro */}
         <div
-          className="rounded-lg border-2 border-primary/50 bg-card p-6 relative"
+          className="relative flex flex-col rounded-xl border-2 border-primary/60 bg-card p-7 shadow-lift md:p-9"
           data-testid="plan-pro"
         >
-          <div
-            className="absolute -top-3 left-6 px-3 py-0.5 rounded text-[10px] font-mono font-bold tracking-wider uppercase bg-primary text-primary-foreground"
-          >
+          <span className="absolute -top-3 left-7 rounded-full bg-primary px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary-foreground">
             Recommended
+          </span>
+          <h2 className="text-xl font-semibold tracking-tight text-foreground">Pro</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Everything, every category, every timeframe.</p>
+          <div className="mt-6">
+            <span className="num-xl text-primary-bright">${currentPrice.toFixed(2)}</span>
+            <span className="ml-1.5 text-sm text-muted-foreground">/mo</span>
           </div>
-          <h2 className="text-lg font-semibold text-foreground mb-1">Pro</h2>
-          <p className="text-sm text-muted-foreground mb-4">Full access to all features</p>
-          <div className="mb-1">
-            <span className="text-3xl font-bold font-mono text-primary">
-              ${currentPrice.toFixed(2)}
-            </span>
-            <span className="text-sm text-muted-foreground ml-1">/mo</span>
-          </div>
-          {annual && (
+          {annual ? (
             // Said "Billed monthly at $31.49/mo". The annual plan is one charge
-            // of $377.88 — $31.49 is that figure divided by twelve, not a bill.
-            <p className="text-xs text-muted-foreground mb-4" data-testid="annual-billing-note">
+            // of $377.88: $31.49 is that figure divided by twelve, not a bill.
+            <p className="mb-5 mt-1.5 text-xs text-muted-foreground" data-testid="annual-billing-note">
               Billed yearly as one payment of <span className="font-mono">${annualTotal.toFixed(2)}</span>
             </p>
+          ) : (
+            <div className="mb-5 mt-1.5 h-4" />
           )}
-          {!annual && <div className="mb-4" />}
           {isPaid ? (
             <>
               <div
-                className="w-full h-10 rounded-md border border-primary/30 bg-primary/10 text-sm font-bold text-primary-bright flex items-center justify-center mb-2"
+                className="mb-2 flex h-12 w-full items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-[15px] font-semibold text-primary-bright"
                 data-testid="pro-current-plan"
               >
                 Your current plan
               </div>
               <a
                 href="#/dashboard/billing"
-                className="block text-center text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+                className="block min-h-11 py-3 text-center text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
                 data-testid="link-manage-billing"
                 onClick={(e) => {
                   e.preventDefault();
@@ -221,91 +199,107 @@ export default function PlansPage() {
             </>
           ) : (
             <>
-          {/* Discount code input */}
-          <div className="mb-4">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Tag size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              {/* Discount code input */}
+              <div className="relative mb-3">
+                <Tag size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   type="text"
                   value={promoCode}
                   onChange={e => setPromoCode(e.target.value)}
                   placeholder="Discount code"
-                  className="w-full h-11 pl-9 pr-3 rounded-md text-sm border border-border bg-zinc-900/50 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
+                  className="h-12 w-full rounded-full border border-transparent bg-secondary pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:bg-card focus:outline-none"
                   data-testid="promo-code-input"
                 />
               </div>
-            </div>
-          </div>
-
-          <button
-            onClick={handleUpgrade}
-            disabled={loading}
-            className="w-full h-11 rounded-md text-sm font-bold transition-colors mb-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none bg-primary text-primary-foreground"
-            data-testid="btn-upgrade"
-          >
-            {loading && <Loader2 size={15} className="animate-spin" />}
-            {loading ? 'Starting checkout…' : 'Upgrade to Pro'}
-          </button>
-          {error && (
-            <p className="text-xs text-red-400 mb-4 text-center" data-testid="upgrade-error">{error}</p>
-          )}
+              <button
+                onClick={handleUpgrade}
+                disabled={loading}
+                className="mt-auto flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-primary-foreground shadow-soft transition-transform duration-200 ease-spring active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60"
+                data-testid="btn-upgrade"
+              >
+                {loading && <Loader2 size={16} className="animate-spin" />}
+                {loading ? 'Starting checkout...' : 'Upgrade to Pro'}
+              </button>
+              {error && (
+                <p className="mt-3 text-center text-xs text-destructive" data-testid="upgrade-error">{error}</p>
+              )}
             </>
           )}
-          <div className="mb-6" />
-          <ul className="space-y-3">
-            {FEATURES.map(f => (
-              <li key={f.name} className="flex items-center gap-2.5">
-                <Check size={14} className="text-primary flex-shrink-0" />
-                <span className="text-sm text-foreground">{f.name}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
 
+      {/* What each plan gets: cards on a phone, a table from md. */}
+      <section className="mt-14" aria-labelledby="compare-heading">
+        <h2 id="compare-heading" className="mb-5 text-2xl font-semibold tracking-tight text-foreground">What you get</h2>
+        <div className="surface hidden overflow-hidden md:block" data-testid="compare-table">
+          <div className="grid grid-cols-[1.2fr_1fr_1.3fr] gap-4 border-b border-border bg-secondary/60 px-6 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <span>Feature</span><span>Free</span><span className="text-primary-bright">Pro</span>
+          </div>
+          {ROWS.map(r => (
+            <div key={r.name} className="grid grid-cols-[1.2fr_1fr_1.3fr] items-start gap-4 border-b border-border/70 px-6 py-4 text-sm last:border-0">
+              <span className="font-medium text-foreground">{r.name}</span>
+              <span className={r.free ? 'text-foreground/85' : 'text-muted-foreground'}>
+                {r.free || <Minus size={16} className="text-muted-foreground/60" aria-label="Not included" />}
+              </span>
+              <span className="flex items-start gap-2 text-foreground">
+                <Check size={15} className="mt-0.5 flex-shrink-0 text-primary" />{r.pro}
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3 md:hidden" data-testid="compare-cards">
+          {ROWS.map(r => (
+            <div key={r.name} className="surface p-5">
+              <p className="mb-3 text-[15px] font-semibold text-foreground">{r.name}</p>
+              <div className="space-y-2 text-sm">
+                <p className="flex gap-3"><span className="w-10 flex-shrink-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Free</span><span className={r.free ? 'text-foreground/85' : 'text-muted-foreground'}>{r.free || 'Not included'}</span></p>
+                <p className="flex gap-3"><span className="w-10 flex-shrink-0 text-xs font-semibold uppercase tracking-wider text-primary-bright">Pro</span><span className="text-foreground">{r.pro}</span></p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* The comparison, on the page where the decision gets made. */}
-      <div className="mt-10 rounded-lg border border-border overflow-hidden max-w-3xl mx-auto" data-testid="price-comparison">
-        <div className="px-5 py-3 border-b border-border bg-card/50">
-          <p className="text-sm font-semibold text-foreground">What the other tools charge to start</p>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
+      <div className="surface mx-auto mt-12 max-w-3xl overflow-hidden" data-testid="price-comparison">
+        <div className="border-b border-border px-6 py-4">
+          <p className="text-[15px] font-semibold text-foreground">What the other tools charge to start</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Kalodata and FastMoss are alternatives. The prices are not a combined bill.
           </p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <tbody>
-              {COMPARISON.map(c => (
-                <tr key={c.them} className="border-b border-border/60">
-                  <td className="py-3 pl-5 pr-3 text-muted-foreground md:whitespace-nowrap">{c.what}</td>
-                  <td className="py-3 px-3 text-foreground md:whitespace-nowrap">{c.them}</td>
-                  <td className="py-3 pr-5 text-right font-mono text-foreground whitespace-nowrap">{c.price}</td>
-                </tr>
-              ))}
-              <tr>
-                <td className="py-3 pl-5 pr-3 font-semibold text-foreground md:whitespace-nowrap">TikBase Pro</td>
-                <td className="py-3 px-3 text-muted-foreground md:whitespace-nowrap">one login</td>
-                <td className="py-3 pr-5 text-right font-mono font-bold text-primary whitespace-nowrap">$44.99/mo</td>
+        <table className="w-full text-sm">
+          <tbody>
+            {COMPARISON.map(c => (
+              <tr key={c.them} className="border-b border-border/60">
+                <td className="py-3.5 pl-6 pr-3 text-muted-foreground md:whitespace-nowrap">{c.what}</td>
+                <td className="px-3 py-3.5 text-foreground md:whitespace-nowrap">{c.them}</td>
+                <td className="whitespace-nowrap py-3.5 pr-6 text-right font-mono text-foreground">{c.price}</td>
               </tr>
-            </tbody>
-          </table>
-        </div>
-        <p className="px-5 py-3 text-[11px] text-muted-foreground border-t border-border">
+            ))}
+            <tr>
+              <td className="py-3.5 pl-6 pr-3 font-semibold text-foreground md:whitespace-nowrap">TikBase Pro</td>
+              <td className="px-3 py-3.5 text-muted-foreground md:whitespace-nowrap">one login</td>
+              <td className="whitespace-nowrap py-3.5 pr-6 text-right font-mono font-bold text-primary-bright">$44.99/mo</td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="border-t border-border px-6 py-3 text-xs text-muted-foreground">
           Published list prices, checked 2026-11-12. Kalodata Starter is $59.90/mo billed monthly. FastMoss Basic is $49/mo after a lower first month.
         </p>
       </div>
 
       {/* Manage existing subscription */}
-      <div className="mt-6 text-center">
+      <div className="mt-8 text-center">
         <a
           href="#/dashboard/billing"
-          className="inline-flex items-center min-h-11 text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
+          className="inline-flex min-h-11 items-center text-sm text-muted-foreground no-underline transition-colors hover:text-foreground"
           onClick={(e) => {
             e.preventDefault();
             window.location.hash = '#/dashboard/billing';
           }}
         >
-          Already subscribed? <span className="text-primary font-medium">Manage your subscription</span>
+          Already subscribed?&nbsp;<span className="font-medium text-primary-bright">Manage your subscription</span>
         </a>
       </div>
     </div>

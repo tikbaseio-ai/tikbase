@@ -4,6 +4,7 @@ import {
   Command, CommandGroup, CommandItem, CommandList, CommandSeparator,
 } from '@/components/ui/command';
 import { authHeader } from '@/lib/supabase';
+import { Thumb, Face } from '@/components/Thumb';
 import { Search, Loader2, PackageSearch, AlertCircle, Store } from 'lucide-react';
 import { productDetailPath } from '@/components/ProductSearch';
 import { creatorProfilePath } from '@/components/CreatorSearch';
@@ -152,12 +153,12 @@ export default function GlobalSearch() {
   const allEmpty = products.length === 0 && creators.length === 0 && brands.length === 0;
 
   return (
-    <div ref={boxRef} className="relative w-full max-w-xl" data-testid="global-search">
+    <div ref={boxRef} className="relative w-full max-w-2xl" data-testid="global-search">
       {/* shouldFilter={false}: both sides are ranked server-side. cmdk's fuzzy
           filter would re-order what SQL deliberately ordered. */}
       <Command shouldFilter={false} className="overflow-visible bg-transparent">
-        <div className="flex items-center gap-2 h-11 md:h-9 px-3 rounded-lg md:rounded-md border border-border bg-card focus-within:ring-1 focus-within:ring-primary">
-          <Search size={14} className="text-muted-foreground flex-shrink-0" />
+        <div className="flex items-center gap-2.5 h-11 md:h-10 px-4 rounded-full bg-secondary/80 border border-transparent transition-[background-color,box-shadow,border-color] duration-200 focus-within:bg-card focus-within:border-card-border focus-within:shadow-lift">
+          <Search size={16} className="text-muted-foreground flex-shrink-0" />
           <input
             ref={inputRef}
             value={query}
@@ -168,15 +169,18 @@ export default function GlobalSearch() {
                 e.preventDefault(); setOpen(false); inputRef.current?.blur();
               }
             }}
-            placeholder="Search products, creators, brands"
-            className="flex-1 h-full min-w-0 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+            placeholder="Search products or creators"
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            className="flex-1 h-full min-w-0 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground outline-none"
             data-testid="global-search-input"
           />
           {loading && <Loader2 size={13} className="text-muted-foreground animate-spin" />}
         </div>
 
         {showPanel && (
-          <div className="absolute z-50 mt-1 w-full rounded-md border border-border bg-card shadow-lg overflow-hidden">
+          <div className="absolute z-50 mt-2 w-full rounded-2xl border border-popover-border bg-popover shadow-float overflow-hidden">
             <CommandList className="max-h-[420px]">
               {rateLimited && (
                 <div className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground">
@@ -218,8 +222,7 @@ export default function GlobalSearch() {
                       className="flex items-center gap-3 px-2 py-2.5 min-h-12 rounded-md cursor-pointer aria-selected:bg-secondary"
                       data-testid={`global-hit-product-${r.product_id}`}
                     >
-                      <img src={r.image_url} alt="" loading="lazy"
-                        className="h-10 w-10 rounded-md object-cover bg-secondary flex-shrink-0" />
+                      <Thumb src={`/api/thumb?product_id=${encodeURIComponent(r.product_id)}`} className="h-10 w-10 rounded-lg flex-shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="text-sm text-foreground truncate">{r.title}</div>
                         <div className="text-[11px] text-muted-foreground truncate">
@@ -259,8 +262,7 @@ export default function GlobalSearch() {
                         className="flex items-center gap-3 px-2 py-2.5 min-h-12 rounded-md cursor-pointer aria-selected:bg-secondary"
                         data-testid={`global-hit-creator-${r.creator_key}`}
                       >
-                        <img src={r.avatar_url} alt="" loading="lazy"
-                          className="h-10 w-10 rounded-full object-cover bg-secondary flex-shrink-0" />
+                        <Face src={r.avatar_url} name={r.display_name || r.handle} className="h-10 w-10" />
                         <div className="min-w-0 flex-1">
                           <div className="text-sm text-foreground truncate">{name}</div>
                           {r.handle && (

@@ -41,24 +41,21 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-4"
-      style={{ backgroundColor: '#0e0e10', fontFamily: "'Inter', sans-serif" }}
-    >
+    <div className="min-h-[100dvh] flex items-center justify-center px-4 py-10 bg-background">
       <div className="w-full max-w-md">
         <div className="text-center mb-10">
-          <span className="text-white font-black text-2xl tracking-tighter">TikBase</span>
-          <h1 className="font-['Space_Grotesk'] text-3xl font-bold text-white mt-6 mb-2">Choose a new password</h1>
+          <span className="text-foreground font-semibold text-2xl tracking-tight">TikBase</span>
+          <h1 className="title-lg text-foreground mt-6 mb-2">Choose a new password</h1>
         </div>
 
-        <div className="bg-[#19191c] rounded-2xl p-8">
+        <div className="surface rounded-2xl p-6 sm:p-8 shadow-lift">
           {loading ? (
-            <p className="text-[#adaaad] text-sm" data-testid="reset-checking">Checking your link...</p>
+            <p className="text-muted-foreground text-sm" data-testid="reset-checking">Checking your link...</p>
           ) : !user ? (
             // The link signs the visitor in. No session means it was already
             // used, has expired, or was opened in a different browser.
             <div data-testid="reset-link-invalid">
-              <p className="text-[#adaaad] text-sm leading-relaxed mb-5">
+              <p className="text-muted-foreground text-sm leading-relaxed mb-5">
                 This reset link has expired or was already used. Request a new one and open it in this browser.
               </p>
               <button
@@ -66,7 +63,7 @@ export default function ResetPasswordPage() {
                   cancelRecovery();
                   window.location.hash = '#/forgot-password';
                 }}
-                className="w-full py-3 rounded-full bg-primary text-primary-foreground font-['Space_Grotesk'] font-bold text-sm hover:brightness-110 active:scale-95 transition-all"
+                className="w-full h-12 rounded-full bg-primary text-primary-foreground font-semibold text-base shadow-soft active:scale-[0.98] transition-transform duration-200"
               >
                 Request a new link
               </button>
@@ -74,7 +71,7 @@ export default function ResetPasswordPage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label htmlFor="new-password" className="block text-[#8a8a8a] text-xs font-['Space_Grotesk'] mb-2 uppercase tracking-wider">New password</label>
+                <label htmlFor="new-password" className="block text-foreground/80 text-sm mb-1.5 font-medium">New password</label>
                 <input
                   id="new-password"
                   type="password"
@@ -82,13 +79,13 @@ export default function ResetPasswordPage() {
                   onChange={e => setPassword(e.target.value)}
                   required
                   autoComplete="new-password"
-                  className="w-full px-4 py-3 rounded-lg bg-[#262528] border border-[#48474a]/15 text-white text-sm focus:outline-none focus:border-primary/40 transition-colors"
+                  className="w-full h-12 px-4 rounded-xl text-base bg-secondary border border-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:border-primary/50 focus:bg-card transition-colors"
                   placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                   data-testid="input-new-password"
                 />
               </div>
               <div>
-                <label htmlFor="confirm-password" className="block text-[#8a8a8a] text-xs font-['Space_Grotesk'] mb-2 uppercase tracking-wider">Repeat it</label>
+                <label htmlFor="confirm-password" className="block text-foreground/80 text-sm mb-1.5 font-medium">Repeat it</label>
                 <input
                   id="confirm-password"
                   type="password"
@@ -96,17 +93,17 @@ export default function ResetPasswordPage() {
                   onChange={e => setConfirm(e.target.value)}
                   required
                   autoComplete="new-password"
-                  className="w-full px-4 py-3 rounded-lg bg-[#262528] border border-[#48474a]/15 text-white text-sm focus:outline-none focus:border-primary/40 transition-colors"
+                  className="w-full h-12 px-4 rounded-xl text-base bg-secondary border border-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:border-primary/50 focus:bg-card transition-colors"
                   data-testid="input-confirm-password"
                 />
               </div>
 
-              {error && <p className="text-[#ff7351] text-sm" data-testid="reset-error">{error}</p>}
+              {error && <p className="text-destructive text-sm" data-testid="reset-error">{error}</p>}
 
               <button
                 type="submit"
                 disabled={saving}
-                className="w-full py-3 rounded-full bg-primary text-primary-foreground font-['Space_Grotesk'] font-bold text-sm hover:brightness-110 active:scale-95 transition-all disabled:opacity-60"
+                className="w-full h-12 rounded-full bg-primary text-primary-foreground font-semibold text-base shadow-soft active:scale-[0.98] transition-transform duration-200 disabled:opacity-60"
                 data-testid="btn-save-password"
               >
                 {saving ? 'Saving...' : 'Save new password'}
@@ -114,7 +111,7 @@ export default function ResetPasswordPage() {
               <button
                 type="button"
                 onClick={cancelRecovery}
-                className="w-full text-center text-[#adaaad] text-xs bg-transparent border-none cursor-pointer hover:text-white"
+                className="w-full text-center text-muted-foreground text-xs bg-transparent border-none cursor-pointer hover:text-foreground"
               >
                 Keep my current password
               </button>

@@ -3,20 +3,19 @@ import {
   NICHES,
   TIMEFRAMES,
   fetchTopVideos,
-  formatViews,
-  timeAgo,
-  extractPostDate,
   type VideoWithProduct,
 } from '@/lib/supabase';
 import { useBookmarks } from '@/lib/bookmarks';
 import { videoKey } from '@/lib/video-key';
 import { useSubscription } from '@/hooks/use-subscription';
-import { Bookmark, ExternalLink, Eye } from 'lucide-react';
-import { Thumb } from '@/components/Thumb';
+import { Eye } from 'lucide-react';
+import { VideoCard, VideoCardSkeleton, VideoDetailSheet } from '@/components/VideoCard';
+import { ChipRow } from '@/components/ChipRow';
+import { EmptyState } from '@/components/EmptyState';
+import { PageHeader } from '@/components/PageHeader';
+import { LockedPreview } from '@/components/UpgradeCard';
 import { Pager } from '@/components/Pager';
-import { UpgradeCard } from '@/components/UpgradeCard';
-import { FilterSheet, FilterField, Segmented, selectClass } from '@/components/FilterSheet';
-import { LoadingBar } from '@/components/LoadingBar';
+import { FilterSheet, FilterField, Segmented } from '@/components/FilterSheet';
 import { LoadFailed } from '@/components/LoadFailed';
 import { InfoTip } from '@/components/InfoTip';
 import { OnboardingBanner } from '@/components/OnboardingBanner';
@@ -32,6 +31,7 @@ export default function VideosPage() {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { isVideoBookmarked, toggleVideoBookmark } = useBookmarks();
+  const [openVideo, setOpenVideo] = useState<VideoWithProduct | null>(null);
   const { isPaid, showPaywall } = useSubscription();
 
   const limit = 50;
@@ -92,50 +92,47 @@ export default function VideosPage() {
   }, [niche, loading, isPaid]);
 
   const nicheLabel = NICHES.find(n => n.slug === niche)?.label || niche;
-
   const filterSummary = [nicheLabel, timeframe.label].join(' \u00b7 ');
+  const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 2xl:grid-cols-6';
 
   return (
-    <div className="p-5 md:p-8" data-testid="videos-page">
+    <div className="px-5 pb-10 pt-5 md:px-8 md:pt-8 max-w-[1600px] mx-auto" data-testid="videos-page">
       {/* First-run "how it works" strip (dismissible) */}
       <OnboardingBanner />
 
-      {/* Header */}
-      <div className="mb-5">
-        <h1 className="text-xl font-semibold text-foreground mb-1">Top Videos</h1>
-        <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-          Trending TikTok Shop videos ranked by views
-          <InfoTip size={14}>
-            The most-viewed TikTok videos selling a product, within your chosen
-            niche and timeframe. Use the filters to narrow by category and
-            recency; bookmark any video to save it.
-          </InfoTip>
-        </p>
+      <PageHeader
+        title="Top Videos"
+        subtitle={
+          <span className="inline-flex items-center gap-1.5">
+            The most-viewed TikTok Shop videos, ranked and refreshed nightly
+            <InfoTip size={14}>
+              The most-viewed TikTok videos selling a product, within your chosen
+              category and timeframe. Tap a video for the creator, the product and
+              the numbers. Save any video to your shortlist.
+            </InfoTip>
+          </span>
+        }
+      />
+
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-5 px-5 md:-mx-8 md:px-8 py-2 glass border-b glass-hairline" data-testid="category-chips">
+        <ChipRow
+          ariaLabel="Category"
+          value={niche}
+          onChange={slug => {
+            if (!isPaid && slug !== 'all') { showPaywall('category_filter'); return; }
+            setNiche(slug);
+          }}
+          chips={NICHES.map(n => ({
+            value: n.slug,
+            label: n.slug === 'all' ? 'All' : n.label,
+            locked: !isPaid && n.slug !== 'all',
+            testId: `chip-${n.slug}`,
+          }))}
+        />
       </div>
 
+      <div className="mt-4" />
       <FilterSheet summary={filterSummary}>
-        <FilterField label="Category">
-          <select
-            value={niche}
-            aria-label="Category"
-            onChange={e => {
-              if (!isPaid && e.target.value !== 'all') {
-                e.target.value = 'all';
-                showPaywall('category_filter');
-                return;
-              }
-              setNiche(e.target.value);
-            }}
-            className={selectClass}
-            data-testid="niche-filter"
-          >
-            {NICHES.map(n => (
-              <option key={n.slug} value={n.slug} disabled={!isPaid && n.slug !== 'all'}>
-                {n.label}{!isPaid && n.slug !== 'all' ? ' (Pro)' : ''}
-              </option>
-            ))}
-          </select>
-        </FilterField>
         <FilterField label="Timeframe">
           <Segmented<string>
             ariaLabel="Timeframe"
@@ -152,177 +149,73 @@ export default function VideosPage() {
         </FilterField>
       </FilterSheet>
 
-      <p className="text-xs text-muted-foreground font-mono mb-4">
-        {loading ? '...' : `${total.toLocaleString()} videos`}
+      <p className="mb-4 font-mono text-[13px] font-semibold text-foreground">
+        {loading ? '' : `${total.toLocaleString()} videos`}
       </p>
 
-      {loading && <LoadingBar loading={loading} />}
+      {loading && (
+        <div className={GRID} role="status" aria-label="Loading videos" data-testid="videos-skeleton">
+          {Array.from({ length: 10 }, (_, i) => <VideoCardSkeleton key={i} />)}
+        </div>
+      )}
 
-      {/* Video grid */}
       {!loading && failed && <LoadFailed what="videos" onRetry={() => setAttempt(a => a + 1)} />}
 
       {!loading && !failed && videos.length === 0 && (
-        <div className="flex flex-col items-center text-center py-20 px-6">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <Eye size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">
-            No videos for {nicheLabel} in this timeframe
-          </p>
-          <p className="text-xs text-muted-foreground max-w-xs">
-            Nothing matched this niche and recency window. Try a longer timeframe
-            or switch the niche to <span className="text-foreground">All</span> to see
-            everything trending.
-          </p>
-        </div>
+        <EmptyState icon={Eye} title={`No videos for ${nicheLabel} in this timeframe`}>
+          Nothing matched this category and recency window. Try a longer timeframe or switch to All to see everything trending.
+        </EmptyState>
       )}
 
       {!loading && videos.length > 0 && (
         <>
-          {/* Two across on a phone: a 9:16 cover at ~170px is large enough to read
-              the shot, and the grid shows six videos in the first two screens
-              instead of one. */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 md:gap-4">
-            {videos.map((video, idx) => {
-              const rank = (page - 1) * limit + idx + 1;
-              // video.id does not exist on these rows; it was `undefined` for
-              // every card, as the React key and in each test id.
-              const vKey = videoKey(video);
-              const bookmarked = isVideoBookmarked(video);
-              const videoId = video.video_url?.match(/video\/(\d+)/)?.[1];
-              const postDate = extractPostDate(video.video_url);
-              const posted = postDate ? timeAgo(postDate.toISOString()) : timeAgo(video.created_at);
-
-              return (
-                <div
-                  key={vKey}
-                  className="group rounded-xl border border-border bg-card overflow-hidden min-w-0"
-                  data-testid={`video-card-${vKey}`}
-                >
-                  <Thumb
-                    ratio="portrait"
-                    src={videoId ? `/api/thumb?vid=${videoId}` : video.cover_image_url}
-                    // On CDN failure, ask oEmbed for a fresh URL, once.
-                    resolveFallback={videoId ? () =>
-                      fetch(`https://www.tiktok.com/oembed?url=https://www.tiktok.com/@t/video/${videoId}`)
-                        .then(r => r.json()).then(d => d.thumbnail_url || null) : undefined}
-                  >
-                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-primary text-primary-foreground">
-                      {rank}
-                    </span>
-
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-1 rounded-md bg-black/70">
-                      <Eye size={12} className="text-white/80" />
-                      <span className="text-xs font-mono font-medium text-white">
-                        {formatViews(video.view_count || 0)}
-                      </span>
-                    </div>
-
-                    {/* The 44px hit area is the button; the 32px disc is its look. */}
-                    <button
-                      onClick={e => { e.stopPropagation(); toggleVideoBookmark(video); }}
-                      aria-label={bookmarked ? 'Remove from saved' : 'Save video'}
-                      aria-pressed={bookmarked}
-                      className="absolute top-0 right-0 h-11 w-11 flex items-center justify-center"
-                      data-testid={`bookmark-video-${vKey}`}
-                    >
-                      <span className="h-8 w-8 rounded-full flex items-center justify-center bg-black/55">
-                        <Bookmark size={15} className={bookmarked ? 'text-primary fill-primary' : 'text-white'} />
-                      </span>
-                    </button>
-
-                    {video.video_url && (
-                      <a
-                        href={isPaid ? video.video_url : undefined}
-                        onClick={e => { if (!isPaid) { e.preventDefault(); showPaywall('video_detail'); } }}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Open on TikTok"
-                        className="absolute bottom-0 right-0 h-11 w-11 flex items-center justify-center cursor-pointer"
-                        data-testid={`link-video-${vKey}`}
-                      >
-                        <span className="h-8 w-8 rounded-full flex items-center justify-center bg-black/55">
-                          <ExternalLink size={14} className="text-white" />
-                        </span>
-                      </a>
-                    )}
-                  </Thumb>
-
-                  <div className="p-3">
-                    <div className="flex items-center gap-2">
-                      {video.creator_key ? (
-                        <img
-                          src={`/api/avatar?key=${encodeURIComponent(video.creator_key)}`}
-                          alt=""
-                          loading="lazy"
-                          className="w-6 h-6 rounded-full object-cover flex-shrink-0 bg-muted"
-                        />
-                      ) : (
-                        <div className="w-6 h-6 rounded-full bg-muted flex-shrink-0" />
-                      )}
-                      <span className="text-xs font-medium text-foreground truncate min-w-0">
-                        {video.author_name || 'Unknown'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground font-mono mt-1.5 truncate">
-                      {/* Absent on payloads cached before the views-per-day ranking: shown only when present. */}
-                      {typeof video.views_per_day === 'number' && (
-                        <span title="Ranked by views per day since posting">{formatViews(video.views_per_day)}/day{' \u00b7 '}</span>
-                      )}
-                      {posted}
-                    </p>
-
-                    {video.product && (
-                      <div className="mt-3 flex items-center gap-2.5">
-                        <Thumb
-                          src={video.product.image_url || video.cover_image_url}
-                          fallbackSrc={video.cover_image_url}
-                          className="w-11 h-11 rounded-lg flex-shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs text-foreground font-medium leading-snug line-clamp-2">
-                            {video.product.title}
-                          </p>
-                          <p className="text-[11px] font-mono text-primary-bright mt-0.5">
-                            {(video.product.sold_count || 0).toLocaleString()} sold
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  {video.product?.product_url && (
-                    <a
-                      href={isPaid ? video.product.product_url : undefined}
-                      onClick={e => { if (!isPaid) { e.preventDefault(); showPaywall('product_detail'); } }}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center justify-center gap-1.5 h-11 border-t border-border text-xs font-medium text-primary-bright hover:bg-primary/5 transition-colors cursor-pointer"
-                    >
-                      <ExternalLink size={12} />
-                      View product
-                    </a>
-                  )}
-                </div>
-              );
-            })}
+          {/* Two across on a phone: a 9:16 cover at ~170px is large enough to
+              read the shot, and the grid shows six videos in the first two
+              screens instead of one. */}
+          <div className={GRID}>
+            {videos.map((video, idx) => (
+              <VideoCard
+                key={videoKey(video)}
+                video={video}
+                rank={(page - 1) * limit + idx + 1}
+                saved={isVideoBookmarked(video)}
+                onToggleSave={() => toggleVideoBookmark(video)}
+                onOpen={() => setOpenVideo(video)}
+                priority={idx < 4}
+              />
+            ))}
           </div>
 
-          {/* Free tier sees the real top 10, then one upsell to the full list.
-              Paid tier keeps normal pagination. */}
+          {/* Free tier sees the real top 10, then a blurred glimpse and one
+              upsell to the full list. Paid tier keeps normal pagination. */}
           {!isPaid ? (
             <div className="mt-8 mb-4">
-              <UpgradeCard
+              <LockedPreview
                 testId="upsell-videos"
+                minHeight={340}
                 title={`Unlock ${Math.max(0, total - videos.length).toLocaleString()}+ more videos`}
                 description="See everything trending right now, across every category and timeframe."
                 onClick={() => showPaywall('top_videos')}
-              />
+              >
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                  {Array.from({ length: 4 }, (_, i) => <VideoCardSkeleton key={i} />)}
+                </div>
+              </LockedPreview>
             </div>
           ) : totalPages > 1 ? (
             <Pager page={page} totalPages={totalPages} onPage={setPage} className="mt-8 mb-4" prevTestId="page-prev" nextTestId="page-next" />
           ) : null}
         </>
       )}
+
+      <VideoDetailSheet
+        video={openVideo}
+        onClose={() => setOpenVideo(null)}
+        saved={openVideo ? isVideoBookmarked(openVideo) : false}
+        onToggleSave={() => openVideo && toggleVideoBookmark(openVideo)}
+        isPaid={isPaid}
+        onLocked={() => showPaywall('video_detail')}
+      />
     </div>
   );
 }

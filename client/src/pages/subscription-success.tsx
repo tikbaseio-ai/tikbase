@@ -140,7 +140,7 @@ export default function SubscriptionSuccessPage() {
             <h1 className="text-2xl font-bold text-foreground mb-2">
               Confirming your subscription…
             </h1>
-            <p className="text-sm text-zinc-400">
+            <p className="text-sm text-muted-foreground">
               Hang tight, this only takes a second.
             </p>
           </>
@@ -154,12 +154,12 @@ export default function SubscriptionSuccessPage() {
             <h1 className="text-2xl font-bold text-foreground mb-2">
               You're in. Welcome to TikBase Pro.
             </h1>
-            <p className="text-sm text-zinc-400 mb-8">
+            <p className="text-sm text-muted-foreground mb-8">
               Full access is now unlocked on this account.
             </p>
             <a
               href="#/dashboard"
-              className="inline-block w-full py-3 rounded-lg text-center font-semibold text-sm transition-colors bg-primary text-primary-foreground"
+              className="inline-block w-full py-3.5 rounded-full text-center font-semibold text-sm transition-colors bg-primary text-primary-foreground"
               onClick={(e) => {
                 e.preventDefault();
                 window.location.hash = '#/dashboard';
@@ -172,16 +172,16 @@ export default function SubscriptionSuccessPage() {
 
         {stage === 'error' && (
           <>
-            <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-6">
-              <AlertCircle size={28} className="text-red-400" />
+            <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-6">
+              <AlertCircle size={28} className="text-destructive" />
             </div>
             <h1 className="text-2xl font-bold text-foreground mb-2">
               Something went wrong
             </h1>
-            <p className="text-sm text-zinc-400 mb-8">{errorMsg}</p>
+            <p className="text-sm text-muted-foreground mb-8">{errorMsg}</p>
             <a
               href="#/dashboard"
-              className="inline-block w-full py-3 rounded-lg border border-zinc-700 text-center font-semibold text-sm text-foreground hover:bg-zinc-900 transition-colors"
+              className="inline-block w-full py-3 rounded-full border border-border text-center font-semibold text-sm text-foreground hover:bg-secondary transition-colors"
               onClick={(e) => {
                 e.preventDefault();
                 window.location.hash = '#/dashboard';

@@ -1,3 +1,4 @@
+import { Thumb } from '@/components/Thumb';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
@@ -161,12 +162,7 @@ export default function ProductSearch({ autoFocus = false }: { autoFocus?: boole
                       className="flex items-center gap-2.5 px-2 py-2 rounded-md cursor-pointer aria-selected:bg-secondary"
                       data-testid={`product-search-hit-${r.product_id}`}
                     >
-                      <img
-                        src={r.image_url}
-                        alt=""
-                        loading="lazy"
-                        className="h-9 w-9 rounded object-cover bg-secondary flex-shrink-0"
-                      />
+                      <Thumb src={`/api/thumb?product_id=${encodeURIComponent(r.product_id)}`} className="h-9 w-9 rounded-lg flex-shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="text-sm text-foreground truncate">{r.title}</div>
                         <div className="text-[11px] text-muted-foreground truncate">

@@ -1,3 +1,4 @@
+import { Face } from '@/components/Thumb';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
@@ -173,12 +174,7 @@ export default function CreatorSearch() {
                         className="flex items-center gap-2.5 px-2 py-2 rounded-md cursor-pointer aria-selected:bg-secondary"
                         data-testid={`creator-search-hit-${r.creator_key}`}
                       >
-                        <img
-                          src={r.avatar_url}
-                          alt=""
-                          loading="lazy"
-                          className="h-7 w-7 rounded-full object-cover bg-secondary flex-shrink-0"
-                        />
+                        <Face src={r.avatar_url} name={name} className="h-7 w-7" />
                         <div className="min-w-0 flex-1">
                           <div className="text-sm text-foreground truncate">{name}</div>
                           {r.handle && (

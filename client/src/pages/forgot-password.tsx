@@ -28,27 +28,24 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-4"
-      style={{ backgroundColor: '#0e0e10', fontFamily: "'Inter', sans-serif" }}
-    >
+    <div className="min-h-[100dvh] flex items-center justify-center px-4 py-10 bg-background">
       <div className="w-full max-w-md">
         <div className="text-center mb-10">
-          <Link href="/" className="text-white font-black text-2xl tracking-tighter no-underline">TikBase</Link>
-          <h1 className="font-['Space_Grotesk'] text-3xl font-bold text-white mt-6 mb-2">Reset your password</h1>
-          <p className="text-[#adaaad] text-sm">We will email you a link to choose a new one</p>
+          <Link href="/" className="text-foreground font-semibold text-2xl tracking-tight no-underline">TikBase</Link>
+          <h1 className="title-lg text-foreground mt-6 mb-2">Reset your password</h1>
+          <p className="text-muted-foreground text-sm">We will email you a link to choose a new one</p>
         </div>
 
-        <div className="bg-[#19191c] rounded-2xl p-8">
+        <div className="surface rounded-2xl p-6 sm:p-8 shadow-lift">
           {sent ? (
-            <p className="text-[#adaaad] text-sm leading-relaxed" data-testid="reset-sent">
-              If there is an account for <span className="text-white">{email.trim()}</span>, a reset link is on its
+            <p className="text-muted-foreground text-sm leading-relaxed" data-testid="reset-sent">
+              If there is an account for <span className="text-foreground">{email.trim()}</span>, a reset link is on its
               way. It can take a minute, and it may land in spam.
             </p>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label htmlFor="reset-email" className="block text-[#8a8a8a] text-xs font-['Space_Grotesk'] mb-2 uppercase tracking-wider">Email</label>
+                <label htmlFor="reset-email" className="block text-foreground/80 text-sm mb-1.5 font-medium">Email</label>
                 <input
                   id="reset-email"
                   type="email"
@@ -56,18 +53,18 @@ export default function ForgotPasswordPage() {
                   onChange={e => setEmail(e.target.value)}
                   required
                   autoComplete="email"
-                  className="w-full px-4 py-3 rounded-lg bg-[#262528] border border-[#48474a]/15 text-white text-sm focus:outline-none focus:border-primary/40 transition-colors"
+                  className="w-full h-12 px-4 rounded-xl text-base bg-secondary border border-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:border-primary/50 focus:bg-card transition-colors"
                   placeholder="you@example.com"
                   data-testid="input-reset-email"
                 />
               </div>
 
-              {error && <p className="text-[#ff7351] text-sm">{error}</p>}
+              {error && <p className="text-destructive text-sm">{error}</p>}
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3 rounded-full bg-primary text-primary-foreground font-['Space_Grotesk'] font-bold text-sm hover:brightness-110 active:scale-95 transition-all disabled:opacity-60"
+                className="w-full h-12 rounded-full bg-primary text-primary-foreground font-semibold text-base shadow-soft active:scale-[0.98] transition-transform duration-200 disabled:opacity-60"
                 data-testid="btn-send-reset"
               >
                 {loading ? 'Sending...' : 'Send reset link'}
@@ -76,7 +73,7 @@ export default function ForgotPasswordPage() {
           )}
         </div>
 
-        <p className="text-center mt-6 text-[#adaaad] text-sm">
+        <p className="text-center mt-6 text-muted-foreground text-sm">
           <Link href="/login" className="text-primary font-medium no-underline hover:underline">Back to sign in</Link>
         </p>
       </div>

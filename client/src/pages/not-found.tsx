@@ -1,21 +1,28 @@
 import { Link } from 'wouter';
+import { Compass } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { EmptyState } from '@/components/EmptyState';
 
 export default function NotFound() {
+  const { user } = useAuth();
+  // Home for a signed-in visitor is the dashboard, for everyone else the front page.
+  const home = user ? '/dashboard' : '/';
   return (
-    <div className="flex items-center justify-center min-h-screen p-6">
-      <div className="text-center">
-        <p className="text-6xl font-mono font-bold text-primary mb-4">404</p>
-        <h1 className="text-lg font-semibold text-foreground mb-2">Page not found</h1>
-        <p className="text-sm text-muted-foreground mb-6">
-          The page you're looking for doesn't exist.
-        </p>
-        <Link
-          href="/"
-          className="inline-flex items-center h-11 md:h-9 px-4 rounded-md text-sm font-bold no-underline bg-primary text-primary-foreground"
-        >
-          Back to Videos
-        </Link>
-      </div>
+    <div className="flex min-h-[70dvh] items-center justify-center bg-background p-6" data-testid="not-found">
+      <EmptyState
+        icon={Compass}
+        title="This page does not exist"
+        action={
+          <Link
+            href={home}
+            className="inline-flex h-11 items-center rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground no-underline shadow-soft"
+          >
+            {user ? 'Back to Videos' : 'Back to home'}
+          </Link>
+        }
+      >
+        The link may be old or mistyped. Nothing is wrong with your account.
+      </EmptyState>
     </div>
   );
 }

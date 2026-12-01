@@ -61,23 +61,23 @@ export default function BillingPage() {
   }
 
   return (
-    <div className="p-5 md:p-8 max-w-3xl" data-testid="billing-page">
+    <div className="px-5 pb-10 pt-5 md:px-8 md:pt-8 max-w-3xl mx-auto" data-testid="billing-page">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-foreground mb-1">Billing</h1>
+        <h1 className="title-lg text-foreground mb-1.5">Billing</h1>
         <p className="text-sm text-muted-foreground">
           Manage your subscription and payment methods
         </p>
       </div>
 
       {/* Current Plan */}
-      <div className="rounded-lg border border-border bg-card p-5 mb-4">
+      <div className="surface p-6 mb-4">
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-sm font-semibold text-foreground">Current Plan</h2>
           <span
-            className="text-[10px] font-mono font-bold tracking-wider px-2 py-0.5 rounded uppercase"
+            className="text-[11px] font-mono font-bold tracking-wider px-2.5 py-1 rounded-full uppercase"
             style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
           >
-            {isPaid ? 'Pro' : planUnknown ? '—' : 'Free'}
+            {isPaid ? 'Pro' : planUnknown ? 'Unknown' : 'Free'}
           </span>
         </div>
         <p className="text-sm text-muted-foreground mb-3" data-testid="current-plan-text">
@@ -93,7 +93,7 @@ export default function BillingPage() {
           <button
             onClick={handleRetry}
             disabled={retrying}
-            className="inline-flex items-center gap-2 h-8 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 border border-border text-foreground hover:bg-secondary"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-full text-sm font-semibold transition-colors disabled:opacity-50 border border-border text-foreground hover:bg-secondary"
             data-testid="btn-retry-plan"
           >
             {retrying && <Loader2 size={14} className="animate-spin" />}
@@ -103,7 +103,7 @@ export default function BillingPage() {
         {isFree && (
           <a
             href="#/dashboard/plans"
-            className="inline-flex items-center h-11 md:h-8 px-4 rounded-md text-xs font-bold transition-colors no-underline bg-primary text-primary-foreground"
+            className="inline-flex items-center h-11 px-5 rounded-full text-sm font-semibold transition-colors no-underline bg-primary text-primary-foreground"
             data-testid="btn-view-plans"
             onClick={(e) => {
               e.preventDefault();
@@ -117,7 +117,7 @@ export default function BillingPage() {
 
       {/* Billed by Apple: say where it is managed instead of offering a portal */}
       {appleBilled && (
-        <div className="rounded-lg border border-border bg-card p-5 mb-4" data-testid="apple-billed">
+        <div className="surface p-6 mb-4" data-testid="apple-billed">
           <div className="flex items-center gap-2 mb-3">
             <Settings size={16} className="text-muted-foreground" />
             <h2 className="text-sm font-semibold text-foreground">Manage Subscription</h2>
@@ -131,7 +131,7 @@ export default function BillingPage() {
 
       {/* Manage Subscription */}
       {isPaid && !appleBilled && (
-        <div className="rounded-lg border border-border bg-card p-5 mb-4">
+        <div className="surface p-6 mb-4">
           <div className="flex items-center gap-2 mb-3">
             <Settings size={16} className="text-muted-foreground" />
             <h2 className="text-sm font-semibold text-foreground">Manage Subscription</h2>
@@ -142,20 +142,20 @@ export default function BillingPage() {
           <button
             onClick={handleManageSubscription}
             disabled={loading}
-            className="inline-flex items-center gap-2 h-11 md:h-9 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
+            className="inline-flex items-center gap-2 h-11 px-5 rounded-full text-sm font-semibold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
             data-testid="btn-manage-subscription"
           >
             {loading && <Loader2 size={14} className="animate-spin" />}
             Manage Subscription
           </button>
           {error && (
-            <p className="text-sm text-red-400 mt-2" data-testid="portal-error">{error}</p>
+            <p className="text-sm text-destructive mt-2" data-testid="portal-error">{error}</p>
           )}
         </div>
       )}
 
       {/* Payment Method */}
-      <div className="rounded-lg border border-border bg-card p-5 mb-4">
+      <div className="surface p-6 mb-4">
         <div className="flex items-center gap-2 mb-3">
           <CreditCard size={16} className="text-muted-foreground" />
           <h2 className="text-sm font-semibold text-foreground">Payment Method</h2>
@@ -168,7 +168,7 @@ export default function BillingPage() {
               : isPaid
               ? 'Manage payment methods via the subscription portal above.'
               : planUnknown
-                ? '—'
+                ? 'Plan not confirmed yet.'
                 : 'No payment method on file.'}
           </p>
           {isFree && (
@@ -180,7 +180,7 @@ export default function BillingPage() {
       </div>
 
       {/* Billing History */}
-      <div className="rounded-lg border border-border bg-card p-5">
+      <div className="surface p-6">
         <div className="flex items-center gap-2 mb-3">
           <Receipt size={16} className="text-muted-foreground" />
           <h2 className="text-sm font-semibold text-foreground">Billing History</h2>
@@ -193,7 +193,7 @@ export default function BillingPage() {
               : isPaid
               ? 'View invoices in the subscription portal.'
               : planUnknown
-                ? '—'
+                ? 'Plan not confirmed yet.'
                 : 'No billing history.'}
           </p>
           {isFree && (

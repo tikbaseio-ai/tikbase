@@ -23,7 +23,7 @@ export function InfoTip({
         <button
           type="button"
           onClick={e => e.stopPropagation()}
-          className={`inline-flex items-center justify-center text-muted-foreground/50 hover:text-foreground transition-colors cursor-help align-middle ${className}`}
+          className={`relative inline-flex items-center justify-center text-muted-foreground/70 hover:text-foreground transition-colors cursor-help align-middle before:absolute before:-inset-3.5 md:before:-inset-2 before:content-[''] ${className}`}
           aria-label="More information"
         >
           <Info size={size} strokeWidth={2} />

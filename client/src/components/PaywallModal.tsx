@@ -9,6 +9,10 @@ const FEATURE_MESSAGES: Record<string, string> = {
   videos_101: 'Unlock access to all trending videos beyond the top 100',
   timeframe: "Unlock all timeframes to see what's trending this week, month, and year",
   product_detail: 'Unlock detailed product analytics and insights',
+  presets: 'Unlock opportunity views: High Potential Affiliate, Rapid Growth and New to TikBase',
+  trends: 'Unlock growth and sales-trend columns, measured from daily sales snapshots',
+  export: 'Unlock CSV export of any product view',
+  product_chart: 'Unlock the product sales chart and the full creator breakdown',
   video_detail: 'Unlock full video analytics and creator data',
   default: 'Unlock full access to TikBase analytics',
 };
@@ -60,13 +64,13 @@ export function PaywallModal() {
       onClick={closePaywall}
     >
       <div
-        className="relative bg-background border border-border rounded-xl max-w-md w-full mx-4 p-8"
+        className="relative bg-background border border-border rounded-xl max-w-md w-full mx-4 p-6 md:p-8 max-h-[92vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
       >
         <button
           onClick={closePaywall}
           aria-label="Close"
-          className="absolute top-4 right-4 text-zinc-500 hover:text-foreground transition-colors"
+          className="absolute top-1 right-1 h-11 w-11 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
         >
           <X size={18} />
         </button>
@@ -76,7 +80,7 @@ export function PaywallModal() {
             <Lock size={24} className="text-primary" />
           </div>
           <h2 className="text-xl font-bold text-foreground mb-2">Upgrade to TikBase Pro</h2>
-          <p className="text-sm text-zinc-400">{message}</p>
+          <p className="text-sm text-muted-foreground">{message}</p>
         </div>
 
         <div className="space-y-3 mb-6">
@@ -97,13 +101,13 @@ export function PaywallModal() {
         {/* Discount code */}
         <div className="mb-4">
           <div className="relative">
-            <Tag size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <Tag size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
               value={promoCode}
               onChange={e => setPromoCode(e.target.value)}
               placeholder="Discount code"
-              className="w-full h-10 pl-9 pr-3 rounded-lg text-sm border border-zinc-800 bg-zinc-900/50 text-foreground placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
+              className="w-full h-11 pl-9 pr-3 rounded-lg text-sm border border-zinc-800 bg-zinc-900/50 text-foreground placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
             />
           </div>
         </div>
@@ -112,7 +116,7 @@ export function PaywallModal() {
           <button
             onClick={() => handleCheckout('monthly')}
             disabled={loadingPlan !== null}
-            className="flex items-center justify-center gap-2 w-full py-3 rounded-lg text-center font-semibold text-sm transition-colors disabled:opacity-60 bg-primary text-primary-foreground"
+            className="flex items-center justify-center gap-2 w-full h-12 rounded-lg text-center font-semibold text-sm transition-colors disabled:opacity-60 bg-primary text-primary-foreground"
           >
             {loadingPlan === 'monthly' && <Loader2 size={14} className="animate-spin" />}
             $44.99/month
@@ -120,7 +124,7 @@ export function PaywallModal() {
           <button
             onClick={() => handleCheckout('annual')}
             disabled={loadingPlan !== null}
-            className="flex items-center justify-center gap-2 w-full py-3 rounded-lg border border-primary text-primary text-center font-semibold text-sm hover:bg-primary/10 transition-colors disabled:opacity-60"
+            className="flex items-center justify-center gap-2 w-full h-12 rounded-lg border border-primary text-primary text-center font-semibold text-sm hover:bg-primary/10 transition-colors disabled:opacity-60"
           >
             {loadingPlan === 'annual' && <Loader2 size={14} className="animate-spin" />}
             $31.49/month (billed yearly) — Save 30%
@@ -131,7 +135,7 @@ export function PaywallModal() {
           <p className="text-xs text-red-400 text-center mt-3">{error}</p>
         )}
 
-        <p className="text-[10px] text-zinc-600 text-center mt-4">
+        <p className="text-xs text-muted-foreground text-center mt-4">
           Cancel anytime. Instant access after payment.
         </p>
       </div>

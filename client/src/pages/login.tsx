@@ -36,7 +36,7 @@ export default function LoginPage() {
     >
       <div className="w-full max-w-md">
         <div className="text-center mb-10">
-          <Link href="/" className="text-white font-black text-2xl tracking-tighter no-underline">TikBase</Link>
+          <Link href="/" className="inline-flex items-center min-h-11 text-white font-black text-2xl tracking-tighter no-underline">TikBase</Link>
           <h1 className="font-['Space_Grotesk'] text-3xl font-bold text-white mt-6 mb-2">Welcome back</h1>
           <p className="text-[#adaaad] text-sm">Sign in to your account</p>
         </div>
@@ -107,7 +107,7 @@ export default function LoginPage() {
 
         <p className="text-center mt-6 text-[#adaaad] text-sm">
           Don't have an account?{' '}
-          <Link href="/signup" className="text-primary font-medium no-underline hover:underline">Sign up</Link>
+          <Link href="/signup" className="inline-flex items-center min-h-11 px-1 text-primary font-medium no-underline hover:underline">Sign up</Link>
         </p>
       </div>
     </div>

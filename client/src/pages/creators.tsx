@@ -4,10 +4,10 @@ import { NICHES, formatViews, authHeader, cacheScope } from '@/lib/supabase';
 import { InfoTip } from '@/components/InfoTip';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { useSubscription } from '@/hooks/use-subscription';
-import {
-  ChevronLeft, ChevronRight, ChevronDown, ChevronUp,
-  Lock, Users, CalendarClock, AlertCircle,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Users, CalendarClock, AlertCircle } from 'lucide-react';
+import { Pager } from '@/components/Pager';
+import { UpgradeCard } from '@/components/UpgradeCard';
+import { FilterSheet, FilterField, Segmented, selectClass } from '@/components/FilterSheet';
 import { LoadingBar } from '@/components/LoadingBar';
 
 interface CreatorMetrics {
@@ -220,85 +220,80 @@ export default function CreatorsPage() {
           videos. It is an attribution model, not measured payouts.
         </InfoTip>
       </div>
-      <p className="text-xs text-muted-foreground mb-4">
+      <p className="text-sm text-muted-foreground mb-5">
         Ranked by estimated sales influence across TikTok Shop products.
       </p>
 
 
-      {/* Controls */}
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <select
-          value={niche}
-          onChange={e => {
-            if (lockedNiche(e.target.value)) {
-              e.target.value = 'all';
-              showPaywall('creator_category_filter');
-              return;
-            }
-            setPage(1);
-            setNiche(e.target.value);
-          }}
-          className="h-9 px-3 rounded-md text-sm font-medium border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-          data-testid="creators-niche"
-        >
-          {NICHES.map(n => (
-            <option key={n.slug} value={n.slug} disabled={lockedNiche(n.slug)}>
-              {n.label}{lockedNiche(n.slug) ? ' (Pro)' : ''}
-            </option>
-          ))}
-        </select>
+      <FilterSheet summary={[NICHES.find(n => n.slug === niche)?.label ?? 'All Categories', window.label].join(' \u00b7 ')}>
+        <FilterField label="Category">
+          <select
+            value={niche}
+            aria-label="Category"
+            onChange={e => {
+              if (lockedNiche(e.target.value)) {
+                e.target.value = 'all';
+                showPaywall('creator_category_filter');
+                return;
+              }
+              setPage(1);
+              setNiche(e.target.value);
+            }}
+            className={selectClass}
+            data-testid="creators-niche"
+          >
+            {NICHES.map(n => (
+              <option key={n.slug} value={n.slug} disabled={lockedNiche(n.slug)}>
+                {n.label}{lockedNiche(n.slug) ? ' (Pro)' : ''}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label="Timeframe">
+          <Segmented<string>
+            ariaLabel="Timeframe"
+            value={window.label}
+            onChange={label => {
+              const w = WINDOWS.find(x => x.label === label)!;
+              if (!isPaid && w.days !== 30) { showPaywall('creator_timeframe'); return; }
+              setPage(1);
+              setWindow(w);
+            }}
+            options={WINDOWS.map(w => ({
+              value: w.label, label: w.label, locked: !isPaid && w.days !== 30, testId: `creators-window-${w.days}`,
+            }))}
+          />
+        </FilterField>
+      </FilterSheet>
 
-        <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border max-w-full overflow-x-auto [&>button]:flex-shrink-0">
-          {WINDOWS.map(w => {
-            const isLocked = !isPaid && w.days !== 30;
-            return (
-              <button
-                key={w.label}
-                onClick={() => {
-                  if (isLocked) { showPaywall('creator_timeframe'); return; }
-                  setPage(1);
-                  setWindow(w);
-                }}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  window.label === w.label
-                    ? 'bg-primary text-primary-foreground'
-                    : isLocked
-                      ? 'text-zinc-600'
-                      : 'text-muted-foreground hover:text-foreground'
-                }`}
-                data-testid={`creators-window-${w.days}`}
-              >
-                {w.label}
-                {isLocked && <Lock size={8} className="inline ml-1 opacity-50" />}
-              </button>
-            );
-          })}
-        </div>
+      <p className="text-xs text-muted-foreground font-mono mb-3">
+        {loading ? '...' : `${creatorCount.toLocaleString()} creators ranked`}
+      </p>
 
-        <span className="text-xs text-muted-foreground font-mono ml-auto">
-          {loading ? '...' : `${creatorCount.toLocaleString()} creators ranked`}
-        </span>
-      </div>
-
-      {/* Modelling disclosure — this page's headline number is an estimate and
+      {/* Modelling disclosure: this page's headline number is an estimate and
           must never read as measured payouts. */}
-      <div className="flex items-start gap-2 mb-4 px-3 py-2 rounded-md bg-zinc-900/60 border border-zinc-800 text-[11px] text-zinc-400">
-        <AlertCircle size={13} className="text-zinc-500 flex-shrink-0 mt-0.5" />
-        <span>
-          <span className="text-zinc-300">Est. GMV is modeled</span>, not measured payouts:
-          product revenue is split across creators by their share of views on that product's
+      <details className="mb-5 text-xs text-muted-foreground leading-relaxed">
+        <summary className="flex items-start gap-2 cursor-pointer list-none min-h-11 md:min-h-0 py-2 md:py-0 [&::-webkit-details-marker]:hidden">
+          <AlertCircle size={14} className="text-muted-foreground/70 flex-shrink-0 mt-0.5" />
+          <span>
+            <span className="text-foreground">Est. GMV is modeled</span>, not measured payouts.{' '}
+            <span className="text-primary-bright underline underline-offset-2">How it is modeled</span>
+          </span>
+        </summary>
+        <p className="pl-6 mt-1">
+          Product revenue is split across creators by their share of views on that product's
           videos posted in the window. Only products ranked in this niche contribute, so
           creators promoting unranked products show “—”. Views are lifetime counts on
           videos posted in the window.
           {computedAt && (
             <> Last computed{' '}
-              <span className="font-mono text-zinc-300">
+              <span className="font-mono text-foreground">
                 {new Date(computedAt).toISOString().slice(0, 16).replace('T', ' ')}Z
               </span>.
             </>
           )}
-        </span>
-      </div>
+        </p>
+      </details>
 
       {loading && <LoadingBar loading={loading} />}
 
@@ -345,12 +340,11 @@ export default function CreatorsPage() {
 
       {!loading && !error && !notComputed && creators.length > 0 && (
         <>
-          {/* MOBILE — same reflow as the products table, same reason: nine
-              numeric columns cannot survive 390px. Headline is the modelled
-              GMV with its confidence dot; the rest sits underneath. Tapping
-              opens the creator's profile rather than the inline panel, which
-              needs a table row to expand into. */}
-          <div className="md:hidden space-y-3">
+          {/* Below xl the nine numeric columns cannot fit beside the sidebar, so each
+              creator is a card: a 56px avatar, the name, and the modeled GMV with
+              its confidence dot. Tapping opens the profile; the inline product
+              panel needs a table row to expand into. */}
+          <div className="xl:hidden grid grid-cols-1 gap-3 lg:grid-cols-2">
             {creators.map((c, i) => {
               const rank = (page - 1) * limit + i + 1;
               const hasGmv = c.metrics.attributedGmv > 0;
@@ -359,50 +353,49 @@ export default function CreatorsPage() {
                 <Link
                   key={c.creator_key}
                   href={creatorProfilePath(c.creator_key)}
-                  className="block rounded-lg border border-border bg-card p-4 no-underline active:bg-secondary/30 transition-colors"
+                  className="block rounded-xl border border-border bg-card p-4 no-underline active:bg-secondary/30 transition-colors"
                   data-testid={`creator-card-${rank}`}
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono text-[11px] text-muted-foreground w-5 flex-shrink-0">{rank}</span>
-                    <img
-                      src={`/api/avatar?key=${encodeURIComponent(c.creator_key)}`}
-                      alt=""
-                      loading="lazy"
-                      className="h-12 w-12 rounded-full object-cover bg-secondary flex-shrink-0"
-                    />
+                  <div className="flex items-center gap-3.5">
+                    <div className="relative flex-shrink-0">
+                      <img
+                        src={`/api/avatar?key=${encodeURIComponent(c.creator_key)}`}
+                        alt=""
+                        loading="lazy"
+                        className="h-14 w-14 rounded-full object-cover bg-secondary"
+                      />
+                      <span className={`absolute -top-1 -left-1 min-w-5 h-5 px-1 rounded-md flex items-center justify-center text-[10px] font-mono font-bold ${
+                        rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
+                        {rank}
+                      </span>
+                    </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-foreground truncate">{name}</p>
                       {c.handle && (
-                        <p className="text-[11px] text-muted-foreground font-mono truncate">@{c.handle}</p>
+                        <p className="text-xs text-muted-foreground font-mono truncate">@{c.handle}</p>
                       )}
+                      <p className="text-xs text-muted-foreground font-mono mt-1.5 flex flex-wrap gap-x-3">
+                        <span>{c.metrics.videosPosted.toLocaleString()} videos</span>
+                        <span>{c.metrics.distinctProducts.toLocaleString()} products</span>
+                        <span>{formatViews(c.metrics.viewsOnWindowVideos)} views</span>
+                      </p>
                     </div>
                     <div className="text-right flex-shrink-0">
                       <div className="flex items-center justify-end gap-1.5">
                         <ConfidenceDot value={c.metrics.gmvConfidence} hasGmv={hasGmv} />
-                        <span className="font-mono text-base font-semibold text-foreground">
+                        <span className="font-mono text-lg font-semibold text-foreground leading-none">
                           {formatGmv(c.metrics.attributedGmv)}
                         </span>
                       </div>
-                      <p className="text-[10px] uppercase tracking-wide text-muted-foreground mt-0.5">Est. GMV</p>
+                      <p className="text-[11px] text-muted-foreground mt-1">Est. GMV</p>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-4 mt-3.5 pt-3 border-t border-border/60 text-[11px]">
-                    <span className="text-muted-foreground">
-                      Videos <span className="font-mono text-foreground ml-0.5">{c.metrics.videosPosted.toLocaleString()}</span>
-                    </span>
-                    <span className="text-muted-foreground">
-                      Products <span className="font-mono text-foreground ml-0.5">{c.metrics.distinctProducts.toLocaleString()}</span>
-                    </span>
-                    <span className="text-muted-foreground">
-                      Views <span className="font-mono text-foreground ml-0.5">{formatViews(c.metrics.viewsOnWindowVideos)}</span>
-                    </span>
                   </div>
                 </Link>
               );
             })}
           </div>
 
-          <div className="hidden md:block rounded-lg border border-border overflow-x-auto">
+          <div className="hidden xl:block rounded-xl border border-border overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border bg-card/50 text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -506,39 +499,16 @@ export default function CreatorsPage() {
           {/* Free tier sees the real top 5, then one upsell to the full list.
               Paid tier keeps normal pagination. */}
           {!isPaid ? (
-            <button
-              onClick={() => showPaywall('top_creators')}
-              className="w-full mt-4 mb-4 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-colors px-6 py-5 flex items-center justify-center gap-3 cursor-pointer"
-              data-testid="upsell-creators"
-            >
-              <Lock size={16} className="text-primary" />
-              <span className="text-sm font-semibold text-foreground">
-                Unlock {Math.max(0, total - creators.length).toLocaleString()} more ranked affiliates —
-                see who's really driving sales
-              </span>
-            </button>
-          ) : totalPages > 1 ? (
-            <div className="flex items-center justify-center gap-2 mt-6 mb-4">
-              <button
-                aria-label="Previous page"
-                onClick={() => setPage(p => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="h-9 w-9 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <span className="text-sm font-mono text-muted-foreground px-3">
-                {page} / {totalPages}
-              </span>
-              <button
-                aria-label="Next page"
-                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="h-9 w-9 rounded-md border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors"
-              >
-                <ChevronRight size={16} />
-              </button>
+            <div className="mt-6 mb-4">
+              <UpgradeCard
+                testId="upsell-creators"
+                title={`Unlock ${Math.max(0, total - creators.length).toLocaleString()} more ranked affiliates`}
+                description="See who is really driving sales, in every category and both timeframes."
+                onClick={() => showPaywall('top_creators')}
+              />
             </div>
+          ) : totalPages > 1 ? (
+            <Pager page={page} totalPages={totalPages} onPage={setPage} />
           ) : null}
         </>
       )}

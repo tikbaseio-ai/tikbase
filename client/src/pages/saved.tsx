@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useBookmarks } from '@/lib/bookmarks';
 import { formatViews, timeAgo } from '@/lib/supabase';
 import { videoKey } from '@/lib/video-key';
-import { Bookmark, Eye, ExternalLink, ShoppingBag, Trash2 } from 'lucide-react';
+import { Bookmark, Eye, ExternalLink, Trash2 } from 'lucide-react';
+import { Thumb } from '@/components/Thumb';
+import { Segmented } from '@/components/FilterSheet';
 
 export default function SavedPage() {
   const [tab, setTab] = useState<'videos' | 'products'>('videos');
@@ -23,29 +25,16 @@ export default function SavedPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 bg-card rounded-lg p-1 border border-border w-fit mb-6">
-        <button
-          onClick={() => setTab('videos')}
-          className={`px-4 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            tab === 'videos'
-              ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-          }`}
-          data-testid="tab-videos"
-        >
-          Videos ({savedVideos.length})
-        </button>
-        <button
-          onClick={() => setTab('products')}
-          className={`px-4 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            tab === 'products'
-              ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground hover:text-foreground'
-          }`}
-          data-testid="tab-products"
-        >
-          Products ({savedProducts.length})
-        </button>
+      <div className="mb-6 max-w-full">
+        <Segmented<'videos' | 'products'>
+          ariaLabel="Saved items"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'videos', label: `Videos (${savedVideos.length})`, testId: 'tab-videos' },
+            { value: 'products', label: `Products (${savedProducts.length})`, testId: 'tab-products' },
+          ]}
+        />
       </div>
 
       {/* Videos Tab */}
@@ -60,7 +49,7 @@ export default function SavedPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 md:gap-4">
               {savedVideos.map(video => {
                 const vKey = videoKey(video);
                 // The saved cover_image_url is a signed CDN link that 403s
@@ -71,69 +60,53 @@ export default function SavedPage() {
                 return (
                 <div
                   key={vKey}
-                  className="rounded-lg border border-border bg-card overflow-hidden"
+                  className="rounded-xl border border-border bg-card overflow-hidden min-w-0"
                   data-testid={`saved-video-${vKey}`}
                 >
-                  <div className="relative aspect-[9/16] max-h-[260px] overflow-hidden bg-muted">
-                    {tiktokId || video.cover_image_url ? (
-                      <img
-                        src={tiktokId ? `/api/thumb?vid=${tiktokId}` : video.cover_image_url}
-                        alt=""
-                        loading="lazy"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-muted-foreground text-xs">
-                        No thumbnail
-                      </div>
-                    )}
-                    <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-0.5 rounded bg-black/70">
+                  <Thumb
+                    ratio="portrait"
+                    src={tiktokId ? `/api/thumb?vid=${tiktokId}` : video.cover_image_url}
+                    fallbackSrc={video.cover_image_url}
+                  >
+                    <div className="absolute bottom-2 left-2 flex items-center gap-1 px-2 py-1 rounded-md bg-black/70">
                       <Eye size={12} className="text-white/80" />
-                      <span className="text-[11px] font-mono font-medium text-white">
+                      <span className="text-xs font-mono font-medium text-white">
                         {formatViews(video.view_count || 0)}
                       </span>
                     </div>
                     <button
                       onClick={() => toggleVideoBookmark(video)}
-                      className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center bg-black/50 hover:bg-red-500/80 transition-colors"
                       aria-label="Remove saved video"
+                      className="absolute top-0 right-0 h-11 w-11 flex items-center justify-center"
                       data-testid={`remove-video-${vKey}`}
                     >
-                      <Trash2 size={12} className="text-white" />
+                      <span className="h-8 w-8 rounded-full flex items-center justify-center bg-black/55">
+                        <Trash2 size={14} className="text-white" />
+                      </span>
                     </button>
-                  </div>
+                  </Thumb>
                   <div className="p-3">
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center gap-2">
                       {video.creator_key ? (
                         <img
                           src={`/api/avatar?key=${encodeURIComponent(video.creator_key)}`}
                           alt=""
                           loading="lazy"
-                          className="w-5 h-5 rounded-full object-cover bg-muted"
+                          className="w-6 h-6 rounded-full object-cover bg-muted flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-5 h-5 rounded-full bg-muted" />
+                        <div className="w-6 h-6 rounded-full bg-muted flex-shrink-0" />
                       )}
-                      <span className="text-xs font-medium text-foreground truncate">
+                      <span className="text-xs font-medium text-foreground truncate min-w-0">
                         {video.author_name || 'Unknown'}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground ml-auto">
-                        {timeAgo(video.created_at)}
                       </span>
                     </div>
                     {video.product && (
-                      <div className="pt-2 border-t border-border">
-                        <div className="flex items-center gap-1 mb-1">
-                          <ShoppingBag size={10} className="text-primary" />
-                          <span className="text-[10px] font-mono font-semibold tracking-wider text-primary uppercase">
-                            Product
-                          </span>
-                        </div>
-                        <p className="text-xs text-foreground line-clamp-1">
-                          {video.product.title}
-                        </p>
-                      </div>
+                      <p className="text-xs text-muted-foreground line-clamp-2 leading-snug mt-2">
+                        {video.product.title}
+                      </p>
                     )}
+                    <p className="text-[11px] text-muted-foreground font-mono mt-1.5">{timeAgo(video.created_at)}</p>
                   </div>
                 </div>
                 );
@@ -155,51 +128,53 @@ export default function SavedPage() {
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {savedProducts.map(product => (
                 <div
                   key={product.product_id}
-                  className="flex items-center gap-4 p-3 rounded-lg border border-border bg-card"
+                  className="flex items-center gap-4 p-3 rounded-xl border border-border bg-card"
                   data-testid={`saved-product-${product.product_id}`}
                 >
                   {/* Proxied: a bookmark can outlive the signed CDN URL that
                       was captured with it by months. */}
-                  <img
+                  <Thumb
                     src={`/api/thumb?product_id=${encodeURIComponent(product.product_id)}`}
-                    alt=""
-                    className="w-12 h-12 rounded object-cover border border-border bg-muted"
-                    onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }}
+                    className="w-20 h-20 rounded-lg flex-shrink-0"
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground line-clamp-1">
+                    <p className="text-sm font-medium text-foreground line-clamp-2 leading-snug">
                       {product.title}
                     </p>
-                    <div className="flex items-center gap-3 mt-1">
-                      <span className="text-xs font-mono text-muted-foreground">
-                        {(product.sold_count || 0).toLocaleString()} sold
+                    <div className="flex items-center gap-3 mt-1.5">
+                      <span className="text-sm font-mono font-semibold text-foreground">
+                        {product.sale_price > 0 ? `$${product.sale_price.toFixed(2)}` : '—'}
                       </span>
-                      <span className="text-xs font-mono text-primary">
-                        ${(product.sale_price || 0).toFixed(2)}
+                      <span className="text-xs font-mono text-muted-foreground">
+                        {product.sold_count > 0 ? `${product.sold_count.toLocaleString()} sold` : '— sold'}
                       </span>
                     </div>
                   </div>
-                  {product.product_url && (
-                    <a
-                      href={product.product_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-8 h-8 rounded flex items-center justify-center hover:bg-secondary transition-colors"
+                  <div className="flex flex-col md:flex-row flex-shrink-0">
+                    {product.product_url && (
+                      <a
+                        href={product.product_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Open on TikTok Shop"
+                        className="w-11 h-11 md:w-9 md:h-9 rounded-lg flex items-center justify-center hover:bg-secondary transition-colors"
+                      >
+                        <ExternalLink size={16} className="text-muted-foreground" />
+                      </a>
+                    )}
+                    <button
+                      onClick={() => toggleProductBookmark(product)}
+                      aria-label="Remove from saved"
+                      className="w-11 h-11 md:w-9 md:h-9 rounded-lg flex items-center justify-center hover:bg-secondary transition-colors"
+                      data-testid={`remove-product-${product.product_id}`}
                     >
-                      <ExternalLink size={14} className="text-muted-foreground" />
-                    </a>
-                  )}
-                  <button
-                    onClick={() => toggleProductBookmark(product)}
-                    className="w-8 h-8 rounded flex items-center justify-center hover:bg-red-500/20 transition-colors"
-                    data-testid={`remove-product-${product.product_id}`}
-                  >
-                    <Trash2 size={14} className="text-muted-foreground hover:text-red-400" />
-                  </button>
+                      <Trash2 size={16} className="text-muted-foreground" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

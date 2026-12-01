@@ -9,6 +9,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { resolveTier as resolveSharedTier } from './_lib/resolve-tier.js';
 import { createClient } from '@supabase/supabase-js';
 import { readAllByKey, forEachKeyPage, plausiblePostDate } from './_lib/paging.js';
+import { ageDays, engagementRate, rankVideos, viewsPerDay } from './_lib/video-rank.js';
 
 interface CachedResult {
   videos: any[];
@@ -217,7 +218,14 @@ function nicheVideoPool(nicheSlug: string): Promise<PooledVideo[]> {
 
 export async function computeTopVideos(nicheSlug: string, days: number): Promise<any[]> {
   const supabase = getAdminClient();
-  const filtered = rankVideoWindow(await nicheVideoPool(nicheSlug), days);
+  const nowMs = Date.now();
+  // The window is a most-viewed cut; each video's own age (not the window's)
+  // then feeds the views-per-day ranking applied after the product join.
+  const filtered = rankVideoWindow(await nicheVideoPool(nicheSlug), days, nowMs).map((v) => ({
+    ...v,
+    viewsPerDay: viewsPerDay(v.view_count ?? 0, ageDays(new Date(v.postedAt), nowMs)),
+    engagementRate: engagementRate(v),
+  }));
 
   // Step 5: Fetch product details for filtered videos
   const videoProductIds = [...new Set(filtered.map((v: any) => v.product_id))] as string[];
@@ -245,6 +253,10 @@ export async function computeTopVideos(nicheSlug: string, days: number): Promise
         product_id: v.product_id,
         video_url: v.video_url,
         view_count: v.view_count,
+        // Ranking keys, see api/_lib/video-rank.ts. Unrounded here so the sort
+        // is exact; rounded for the payload below.
+        viewsPerDay: v.viewsPerDay,
+        engagementRate: v.engagementRate,
         author_name: v.author_name,
         // The signed CDN url is kept for compatibility with payloads written
         // before this change, but it 403s within a day of being captured —
@@ -259,7 +271,11 @@ export async function computeTopVideos(nicheSlug: string, days: number): Promise
     })
     .filter(Boolean);
 
-  return enriched;
+  // Ranked after the product join so the order is over exactly the rows served.
+  return rankVideos(enriched as any[]).map(({ viewsPerDay: vpd, engagementRate: _er, ...row }: any) => ({
+    ...row,
+    views_per_day: Math.round(vpd),
+  }));
 }
 
 // Server-side entitlement gate. Resolve the caller's tier from their Bearer

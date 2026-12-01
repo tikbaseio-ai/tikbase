@@ -20,7 +20,11 @@ import productSearchHandler from "../api/product-search";
 import brandSearchHandler from "../api/brand-search";
 import brandProfileHandler from "../api/brand-profile";
 import productDetailHandler from "../api/product-detail";
+import productTrendsHandler from "../api/product-trends";
+import productViewsHandler from "../api/product-views";
+import exportProductsHandler from "../api/export-products";
 import videoTranscriptHandler from "../api/video-transcript";
+import dataFreshnessHandler from "../api/data-freshness";
 
 // ---- Supabase admin client (service role, server-only) ----
 let cachedAdmin: SupabaseClient | null = null;
@@ -195,6 +199,17 @@ export async function registerRoutes(
   // ---- Top videos ----
   // Reuse the exact Vercel serverless handler (api/top-videos.ts), same pattern
   // as top-products, so dev and prod share one implementation and can't drift.
+  app.get("/api/data-freshness", async (req, res) => {
+    try {
+      await dataFreshnessHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error("data-freshness (proxy) error:", err?.message);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "Failed to read data freshness" });
+      }
+    }
+  });
+
   app.get("/api/top-videos", async (req, res) => {
     try {
       await topVideosHandler(req as any, res as any);
@@ -318,6 +333,36 @@ export async function registerRoutes(
     } catch (err: any) {
       console.error("product-detail (proxy) error:", err?.message);
       if (!res.headersSent) res.status(500).json({ error: "Failed to load product" });
+    }
+  });
+
+  // ---- Sales trends / growth (Pro) ----
+  app.get("/api/product-trends", async (req, res) => {
+    try {
+      await productTrendsHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error("product-trends (proxy) error:", err?.message);
+      if (!res.headersSent) res.status(500).json({ error: "Failed to load trends" });
+    }
+  });
+
+  // ---- Preset opportunity views (Pro) ----
+  app.get("/api/product-views", async (req, res) => {
+    try {
+      await productViewsHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error("product-views (proxy) error:", err?.message);
+      if (!res.headersSent) res.status(500).json({ error: "Failed to load view" });
+    }
+  });
+
+  // ---- CSV export (Pro) ----
+  app.get("/api/export-products", async (req, res) => {
+    try {
+      await exportProductsHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error("export-products (proxy) error:", err?.message);
+      if (!res.headersSent) res.status(500).json({ error: "Export failed" });
     }
   });
 

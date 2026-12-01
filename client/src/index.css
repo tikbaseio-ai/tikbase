@@ -196,3 +196,14 @@
     inset: -1px;
   }
 }
+
+/* Phones: iOS Safari zooms the page when a focused field is under 16px, which
+   is why the viewport used to be locked with maximum-scale=1 (that also blocked
+   pinch zoom for everyone). Sixteen-pixel fields make the lock unnecessary. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

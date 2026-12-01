@@ -32,11 +32,13 @@ const FEATURES = [
   { name: 'Stock levels', free: false, pro: true },
 ];
 
-// Published list prices, checked 2026-08-15. The point of the row is not that
-// we are cheaper — it is that it is one login instead of two tabs.
+// Published list prices, checked 2026-11-12, logged in, US. These are
+// alternative tools, not a stack, so the table does not add them. Kalodata
+// Starter is $59.90/mo billed monthly ($49.92/mo yearly); the row is the
+// monthly list price. FastMoss Basic is $49/mo after a lower first month.
 const COMPARISON = [
-  { what: 'Product & sales data', them: 'Kalodata Starter', price: '$45.90/mo' },
-  { what: 'Daily viral video picks', them: 'The Daily Virals', price: '~$55/mo' },
+  { what: 'Product and sales data', them: 'Kalodata Starter', price: '$59.90/mo' },
+  { what: 'Product and sales data', them: 'FastMoss Basic', price: '$49/mo' },
 ];
 
 export default function PlansPage() {
@@ -109,7 +111,7 @@ export default function PlansPage() {
         </span>
         <button
           onClick={() => setAnnual(!annual)}
-          className={`relative w-11 h-6 rounded-full transition-colors ${
+          className={`relative w-11 h-6 rounded-full transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
             annual ? 'bg-primary' : 'bg-muted'
           }`}
           data-testid="billing-toggle"
@@ -143,10 +145,10 @@ export default function PlansPage() {
             <span className="text-sm text-muted-foreground ml-1">/mo</span>
           </div>
           {/* Not a button: it never did anything. And it only says "Current
-              Plan" once the server has actually said so — it used to say it to
+              Plan" once the server has actually said so; it used to say it to
               Pro customers too. */}
           <div
-            className="w-full h-10 rounded-md border border-border text-sm font-medium text-foreground flex items-center justify-center mb-6"
+            className="w-full h-11 rounded-md border border-border text-sm font-medium text-foreground flex items-center justify-center mb-6"
             data-testid="btn-current-plan"
           >
             {isPaid ? 'Included in Pro' : subscriptionStatus === 'known' ? 'Current Plan' : 'Free'}
@@ -229,7 +231,7 @@ export default function PlansPage() {
                   value={promoCode}
                   onChange={e => setPromoCode(e.target.value)}
                   placeholder="Discount code"
-                  className="w-full h-10 pl-9 pr-3 rounded-md text-sm border border-border bg-zinc-900/50 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
+                  className="w-full h-11 pl-9 pr-3 rounded-md text-sm border border-border bg-zinc-900/50 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
                   data-testid="promo-code-input"
                 />
               </div>
@@ -239,7 +241,7 @@ export default function PlansPage() {
           <button
             onClick={handleUpgrade}
             disabled={loading}
-            className="w-full h-10 rounded-md text-sm font-bold transition-colors mb-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none bg-primary text-primary-foreground"
+            className="w-full h-11 rounded-md text-sm font-bold transition-colors mb-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none bg-primary text-primary-foreground"
             data-testid="btn-upgrade"
           >
             {loading && <Loader2 size={15} className="animate-spin" />}
@@ -265,9 +267,9 @@ export default function PlansPage() {
       {/* The comparison, on the page where the decision gets made. */}
       <div className="mt-10 rounded-lg border border-border overflow-hidden max-w-3xl mx-auto" data-testid="price-comparison">
         <div className="px-5 py-3 border-b border-border bg-card/50">
-          <p className="text-sm font-semibold text-foreground">What TikBase replaces</p>
+          <p className="text-sm font-semibold text-foreground">What the other tools charge to start</p>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Two subscriptions, two tabs, two logins — or one.
+            Kalodata and FastMoss are alternatives. The prices are not a combined bill.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -275,26 +277,21 @@ export default function PlansPage() {
             <tbody>
               {COMPARISON.map(c => (
                 <tr key={c.them} className="border-b border-border/60">
-                  <td className="py-3 pl-5 pr-3 text-muted-foreground whitespace-nowrap">{c.what}</td>
-                  <td className="py-3 px-3 text-foreground whitespace-nowrap">{c.them}</td>
+                  <td className="py-3 pl-5 pr-3 text-muted-foreground md:whitespace-nowrap">{c.what}</td>
+                  <td className="py-3 px-3 text-foreground md:whitespace-nowrap">{c.them}</td>
                   <td className="py-3 pr-5 text-right font-mono text-foreground whitespace-nowrap">{c.price}</td>
                 </tr>
               ))}
-              <tr className="border-b border-border/60">
-                <td className="py-3 pl-5 pr-3 font-semibold text-foreground whitespace-nowrap">Their total</td>
-                <td className="py-3 px-3 text-muted-foreground whitespace-nowrap">two tabs, two logins</td>
-                <td className="py-3 pr-5 text-right font-mono font-semibold text-foreground whitespace-nowrap">~$101/mo</td>
-              </tr>
               <tr>
-                <td className="py-3 pl-5 pr-3 font-semibold text-foreground whitespace-nowrap">TikBase Pro</td>
-                <td className="py-3 px-3 text-muted-foreground whitespace-nowrap">one login</td>
+                <td className="py-3 pl-5 pr-3 font-semibold text-foreground md:whitespace-nowrap">TikBase Pro</td>
+                <td className="py-3 px-3 text-muted-foreground md:whitespace-nowrap">one login</td>
                 <td className="py-3 pr-5 text-right font-mono font-bold text-primary whitespace-nowrap">$44.99/mo</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p className="px-5 py-3 text-[11px] text-muted-foreground border-t border-border">
-          Competitor prices are their published list prices, checked 2026-08-15.
+          Published list prices, checked 2026-11-12. Kalodata Starter is $59.90/mo billed monthly. FastMoss Basic is $49/mo after a lower first month.
         </p>
       </div>
 
@@ -302,7 +299,7 @@ export default function PlansPage() {
       <div className="mt-6 text-center">
         <a
           href="#/dashboard/billing"
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
+          className="inline-flex items-center min-h-11 text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
           onClick={(e) => {
             e.preventDefault();
             window.location.hash = '#/dashboard/billing';

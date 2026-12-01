@@ -116,7 +116,7 @@ export default function SettingsPage() {
               <button
                 onClick={handleSendReset}
                 disabled={resetState === 'sending' || !email}
-                className="inline-flex items-center gap-2 h-9 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
+                className="inline-flex items-center gap-2 h-11 md:h-9 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
                 data-testid="btn-send-reset"
               >
                 {resetState === 'sending' && <Loader2 size={14} className="animate-spin" />}
@@ -148,13 +148,13 @@ export default function SettingsPage() {
             value={confirm}
             onChange={e => setConfirm(e.target.value)}
             autoComplete="off"
-            className="h-9 px-3 rounded-md text-sm font-mono border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-destructive sm:w-48"
+            className="h-11 md:h-9 px-3 rounded-md text-sm font-mono border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-destructive sm:w-48"
             data-testid="input-delete-confirm"
           />
           <button
             onClick={handleDelete}
             disabled={confirm !== CONFIRM_WORD || deleting}
-            className="inline-flex items-center justify-center gap-2 h-9 px-4 rounded-md text-xs font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            className="inline-flex items-center justify-center gap-2 h-11 md:h-9 px-4 rounded-md text-xs font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-40 disabled:pointer-events-none"
             data-testid="btn-delete-account"
           >
             {deleting && <Loader2 size={14} className="animate-spin" />}

@@ -20,8 +20,18 @@ import { resolveTier } from './_lib/resolve-tier.js';
 // Free tier sees the first few products, then the upsell. Enforced HERE, not in
 // the UI, so ?limit= and ?page= cannot widen the response.
 const FREE_PRODUCTS = 3;
+// Same cap for the top-videos strip. It came back whole for free callers while
+// the products table above it was cut to three, so the strip gave away what
+// the table withheld. Pro is unchanged.
+export const FREE_TOP_VIDEOS = 3;
 const DEFAULT_PRODUCTS = 25;
 const MAX_PRODUCTS = 100;
+
+/** The strip a caller may see: the first FREE_TOP_VIDEOS for free, all of it for paid. Order is kept. */
+export function capTopVideos<T>(videos: T[] | null | undefined, tier: 'free' | 'paid'): T[] {
+  const all = Array.isArray(videos) ? videos : [];
+  return tier === 'free' ? all.slice(0, FREE_TOP_VIDEOS) : all;
+}
 
 function getAdminClient() {
   const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -155,7 +165,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       productsTotal: totalProducts,
       productsPage: tier === 'free' ? 1 : page,
       productsLimit: limit,
-      topVideos: profile.topVideos || [],
+      topVideos: capTopVideos(profile.topVideos, tier),
       tier,
     });
   } catch (err: any) {

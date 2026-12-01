@@ -1,14 +1,20 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'wouter';
 import { NICHES, formatViews, authHeader, cacheScope } from '@/lib/supabase';
 import { InfoTip } from '@/components/InfoTip';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { useSubscription } from '@/hooks/use-subscription';
-import { ChevronDown, ChevronUp, Users, CalendarClock, AlertCircle } from 'lucide-react';
+import { Users, CalendarClock } from 'lucide-react';
 import { Pager } from '@/components/Pager';
-import { UpgradeCard } from '@/components/UpgradeCard';
-import { FilterSheet, FilterField, Segmented, selectClass } from '@/components/FilterSheet';
-import { LoadingBar } from '@/components/LoadingBar';
+import { LockedPreview } from '@/components/UpgradeCard';
+import { NA } from '@/components/NA';
+import { Thumb, Face } from '@/components/Thumb';
+import { ChipRow } from '@/components/ChipRow';
+import { EmptyState } from '@/components/EmptyState';
+import { LoadFailed } from '@/components/LoadFailed';
+import { PageHeader } from '@/components/PageHeader';
+import { formatMoney } from '@/lib/format';
+import { FilterSheet, FilterField, Segmented } from '@/components/FilterSheet';
 
 interface CreatorMetrics {
   attributedGmv: number;
@@ -85,80 +91,95 @@ async function fetchCreators(
   return result;
 }
 
-// GMV is modelled from ranked products only. A creator whose promoted products
-// are all unranked genuinely has no figure — render an em dash rather than
-// "$0", which would read as "sold nothing".
-function formatGmv(n: number): string {
-  if (!(n > 0)) return '—';
-  if (n >= 1_000_000) return '$' + (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1_000) return '$' + (n / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return '$' + n.toFixed(0);
-}
-
 const CONFIDENCE_TITLE =
   'Share of modeled GMV from measured sales deltas. ' +
   'Higher means more of this figure is backed by real day-over-day sales rather than estimates.';
 
-// Amber confidence dot. Filled proportionally to how much of the modelled GMV
-// is backed by measured deltas: hollow at 0, solid at 1.
-function ConfidenceDot({ value, hasGmv }: { value: number; hasGmv: boolean }) {
-  if (!hasGmv) return <span className="text-muted-foreground">—</span>;
+// Confidence marker: filled proportionally to how much of the modelled GMV is
+// backed by measured deltas. Same vocabulary as the products dot: the accent is
+// measured, amber is modelled.
+function ConfidenceMark({ value }: { value: number }) {
   const pct = Math.round(value * 100);
-  // Same vocabulary as the products table's dot, which was not true before:
-  // there, accent = measured and amber = modelled, while this ramp was amber
-  // at every level — so a 100%-measured creator and a 0% one differed only in
-  // shade, and a fully measured creator looked modelled next to a product that
-  // did not. Above two thirds measured now reads as the accent.
-  const tone =
-    value >= 0.66 ? 'bg-primary' : value >= 0.33 ? 'bg-warning/70' : 'bg-warning/30';
+  const tone = value >= 0.66 ? 'bg-primary' : value >= 0.33 ? 'bg-warning/70' : 'bg-warning/30';
   return (
-    <span
-      className="inline-flex items-center gap-1.5 cursor-help"
-      title={`${CONFIDENCE_TITLE} This creator: ${pct}%.`}
-    >
-      <span
-        className={`inline-block h-2 w-2 rounded-full ${tone} ${
-          value === 0 ? 'ring-1 ring-inset ring-warning/50' : ''
-        }`}
-      />
-      <span className="font-mono text-xs text-muted-foreground">{pct}%</span>
+    <span className="inline-flex cursor-help items-center gap-1.5" title={`${CONFIDENCE_TITLE} This creator: ${pct}%.`}>
+      <span className={`inline-block h-2 w-2 rounded-full ${tone} ${value === 0 ? 'ring-1 ring-inset ring-warning/50' : ''}`} />
+      <span className="font-mono text-[11px] text-muted-foreground">{pct}% measured</span>
     </span>
   );
 }
 
-function CreatorIdentity({ c }: { c: Creator }) {
-  const name = c.display_name || c.handle || c.creator_key;
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 min-w-0">
-      {/* Through the cache-through proxy, not the raw CDN URL: TikTok avatar
-          links are signed and 403 once the signature expires (~a day), which
-          left the leaderboard full of blank circles. /api/avatar stores the
-          bytes once per creator and always renders something. */}
-      <img
-        src={`/api/avatar?key=${encodeURIComponent(c.creator_key)}`}
-        alt=""
-        loading="lazy"
-        className="h-11 w-11 rounded-full object-cover bg-secondary flex-shrink-0"
-      />
-      <div className="min-w-0">
-        {/* stopPropagation: the row's own click toggles the inline product
-            panel, and a click on the name must navigate instead of doing both.
-            Numeric-key creators get a profile too — the key is the identity. */}
-        <Link
-          href={creatorProfilePath(c.creator_key)}
-          onClick={e => e.stopPropagation()}
-          className="text-sm font-medium text-foreground truncate hover:text-primary transition-colors block"
-          data-testid={`creator-link-${c.creator_key}`}
-        >
-          {name}
-        </Link>
-        {/* Numeric-key creators have no handle — show the display name only
-            rather than inventing an @id: label. */}
-        {c.handle && (
-          <div className="text-[11px] text-muted-foreground font-mono truncate">@{c.handle}</div>
-        )}
-      </div>
+    <div className="min-w-0">
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="mt-0.5 font-mono text-[15px] font-semibold tracking-tight text-foreground">{children}</p>
     </div>
+  );
+}
+
+/** One creator: who they are, the modeled GMV as the headline, and the products they move as pictures. */
+function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
+  const name = c.display_name || c.handle || c.creator_key;
+  const hasGmv = c.metrics.attributedGmv > 0;
+  return (
+    <article className="group surface relative p-5 transition-shadow duration-300 hover:shadow-lift" data-testid={`creator-card-${rank}`}>
+      <div className="flex items-start gap-4">
+        <div className="relative flex-shrink-0">
+          {/* Through the cache-through proxy, not the raw CDN URL: TikTok avatar
+              links are signed and 403 once the signature expires (~a day).
+              /api/avatar stores the bytes once per creator. */}
+          <Face src={`/api/avatar?key=${encodeURIComponent(c.creator_key)}`} name={name} className="h-16 w-16 text-lg" />
+          <span className={`absolute -left-1.5 -top-1.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 font-mono text-[12px] font-bold ring-2 ring-card ${
+            rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'}`}>
+            {rank}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <Link
+            href={creatorProfilePath(c.creator_key)}
+            className="block truncate text-[17px] font-semibold tracking-tight text-foreground no-underline after:absolute after:inset-0 after:content-['']"
+            data-testid={`creator-link-${c.creator_key}`}
+          >
+            {name}
+          </Link>
+          {/* Numeric-key creators have no handle: show the display name only
+              rather than inventing an @id label. */}
+          {c.handle && <p className="truncate font-mono text-xs text-muted-foreground">@{c.handle}</p>}
+        </div>
+        <div className="flex-shrink-0 text-right">
+          {hasGmv ? (
+            <p className="font-mono text-2xl font-bold leading-none tracking-[-0.03em] text-foreground">{formatMoney(c.metrics.attributedGmv)}</p>
+          ) : (
+            <NA reason="This creator promotes products we do not rank, so there is no modeled figure." />
+          )}
+          <p className="mt-1 text-[11px] text-muted-foreground">Est. GMV, modeled</p>
+        </div>
+      </div>
+
+      <div className="mt-5 grid grid-cols-4 gap-3 border-t border-border/70 pt-4">
+        <Stat label="Videos">{c.metrics.videosPosted.toLocaleString()}</Stat>
+        <Stat label="Products">{c.metrics.distinctProducts.toLocaleString()}</Stat>
+        <Stat label="Views">{formatViews(c.metrics.viewsOnWindowVideos)}</Stat>
+        <Stat label="Affiliate">{Math.round(c.metrics.affiliateIntensity * 100)}%</Stat>
+      </div>
+
+      {c.topProducts.length > 0 && (
+        <div className="mt-4 flex items-center gap-2">
+          {c.topProducts.slice(0, 4).map(p => (
+            <Thumb
+              key={p.product_id}
+              src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
+              className="h-14 w-14 flex-shrink-0 rounded-xl ring-1 ring-black/5 dark:ring-white/5"
+            />
+          ))}
+          {c.topProducts.length > 4 && (
+            <span className="font-mono text-xs text-muted-foreground">+{c.topProducts.length - 4}</span>
+          )}
+          {hasGmv && <span className="ml-auto"><ConfidenceMark value={c.metrics.gmvConfidence} /></span>}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -173,8 +194,8 @@ export default function CreatorsPage() {
   const [notComputed, setNotComputed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(1);
-  const [expanded, setExpanded] = useState<string | null>(null);
 
   const limit = 50;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -202,53 +223,50 @@ export default function CreatorsPage() {
         setComputedAt(r.computedAt);
         setNotComputed(r.notComputed);
       })
-      .catch(() => { if (!cancelled) setError(true); })
+      .catch(() => { if (!cancelled) { setError(true); setCreators([]); setTotal(0); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [niche, window.days, page]);
+  }, [niche, window.days, page, attempt]);
 
-  const lockedNiche = (slug: string) => !isPaid && slug !== 'all';
+  const GRID = 'grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3';
 
   return (
-    <div className="p-5 md:p-8 max-w-[1400px] mx-auto">
-      <div className="mb-1 flex items-center gap-2">
-        <h1 className="text-xl font-semibold text-foreground">Top Affiliates</h1>
-        <InfoTip size={12}>
-          Creators ranked by <span className="font-semibold text-foreground">modeled GMV</span> —
-          each product's estimated revenue for the window, split across the creators who
-          posted about it in proportion to their share of views on that product's window
-          videos. It is an attribution model, not measured payouts.
-        </InfoTip>
+    <div className="px-5 pb-10 pt-5 md:px-8 md:pt-8 max-w-[1500px] mx-auto">
+      <PageHeader
+        title="Top Creators"
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            Ranked by estimated sales influence across TikTok Shop products
+            <InfoTip size={14}>
+              Creators ranked by <span className="font-semibold text-foreground">modeled GMV</span>:
+              each product&apos;s estimated revenue for the window, split across the creators who
+              posted about it in proportion to their share of views on that product&apos;s window
+              videos. It is an attribution model, not measured payouts.
+            </InfoTip>
+          </span>
+        }
+      />
+
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-5 px-5 md:-mx-8 md:px-8 py-2 glass border-b glass-hairline">
+        <ChipRow
+          ariaLabel="Category"
+          value={niche}
+          onChange={slug => {
+            if (!isPaid && slug !== 'all') { showPaywall('creator_category_filter'); return; }
+            setPage(1);
+            setNiche(slug);
+          }}
+          chips={NICHES.map(n => ({
+            value: n.slug,
+            label: n.slug === 'all' ? 'All' : n.label,
+            locked: !isPaid && n.slug !== 'all',
+            testId: `creators-chip-${n.slug}`,
+          }))}
+        />
       </div>
-      <p className="text-sm text-muted-foreground mb-5">
-        Ranked by estimated sales influence across TikTok Shop products.
-      </p>
 
-
+      <div className="mt-4" />
       <FilterSheet summary={[NICHES.find(n => n.slug === niche)?.label ?? 'All Categories', window.label].join(' \u00b7 ')}>
-        <FilterField label="Category">
-          <select
-            value={niche}
-            aria-label="Category"
-            onChange={e => {
-              if (lockedNiche(e.target.value)) {
-                e.target.value = 'all';
-                showPaywall('creator_category_filter');
-                return;
-              }
-              setPage(1);
-              setNiche(e.target.value);
-            }}
-            className={selectClass}
-            data-testid="creators-niche"
-          >
-            {NICHES.map(n => (
-              <option key={n.slug} value={n.slug} disabled={lockedNiche(n.slug)}>
-                {n.label}{lockedNiche(n.slug) ? ' (Pro)' : ''}
-              </option>
-            ))}
-          </select>
-        </FilterField>
         <FilterField label="Timeframe">
           <Segmented<string>
             ariaLabel="Timeframe"
@@ -266,24 +284,23 @@ export default function CreatorsPage() {
         </FilterField>
       </FilterSheet>
 
-      <p className="text-xs text-muted-foreground font-mono mb-3">
-        {loading ? '...' : `${creatorCount.toLocaleString()} creators ranked`}
+      <p className="mb-3 font-mono text-[13px] font-semibold text-foreground">
+        {loading ? '' : `${creatorCount.toLocaleString()} creators ranked`}
       </p>
 
       {/* Modelling disclosure: this page's headline number is an estimate and
           must never read as measured payouts. */}
-      <details className="mb-5 text-xs text-muted-foreground leading-relaxed">
-        <summary className="flex items-start gap-2 cursor-pointer list-none min-h-11 md:min-h-0 py-2 md:py-0 [&::-webkit-details-marker]:hidden">
-          <AlertCircle size={14} className="text-muted-foreground/70 flex-shrink-0 mt-0.5" />
+      <details className="mb-6 text-[13px] leading-relaxed text-muted-foreground">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 md:min-h-0 md:py-1 [&::-webkit-details-marker]:hidden">
           <span>
             <span className="text-foreground">Est. GMV is modeled</span>, not measured payouts.{' '}
             <span className="text-primary-bright underline underline-offset-2">How it is modeled</span>
           </span>
         </summary>
-        <p className="pl-6 mt-1">
-          Product revenue is split across creators by their share of views on that product's
-          videos posted in the window. Only products ranked in this niche contribute, so
-          creators promoting unranked products show “—”. Views are lifetime counts on
+        <p className="mt-1 max-w-3xl">
+          Product revenue is split across creators by their share of views on that product&apos;s
+          videos posted in the window. Only products ranked in this category contribute, so
+          creators promoting unranked products show N/A. Views are lifetime counts on
           videos posted in the window.
           {computedAt && (
             <> Last computed{' '}
@@ -295,217 +312,68 @@ export default function CreatorsPage() {
         </p>
       </details>
 
-      {loading && <LoadingBar loading={loading} />}
+      {loading && (
+        <div className={GRID} role="status" aria-label="Loading creators">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="surface p-5" aria-hidden="true">
+              <div className="flex items-center gap-4">
+                <div className="h-16 w-16 rounded-full bg-muted shimmer" />
+                <div className="flex-1 space-y-2"><div className="h-4 w-1/2 rounded-full bg-muted shimmer" /><div className="h-3 w-1/3 rounded-full bg-muted shimmer" /></div>
+                <div className="h-8 w-20 rounded-xl bg-muted shimmer" />
+              </div>
+              <div className="mt-5 h-12 rounded-xl bg-muted shimmer" />
+            </div>
+          ))}
+        </div>
+      )}
 
-      {/* 503 — the nightly aggregation has not written this slice yet. */}
+      {/* 503: the nightly aggregation has not written this slice yet. */}
       {!loading && notComputed && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="creators-empty">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <CalendarClock size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">
-            First leaderboard computes tonight
-          </p>
-          <p className="text-xs text-muted-foreground max-w-sm">
-            Affiliate rankings are built once a day from the full video history. This
-            niche and timeframe hasn't been computed yet — check back after tonight's run.
-          </p>
-        </div>
+        <EmptyState icon={CalendarClock} title="First leaderboard computes tonight" testId="creators-empty">
+          Creator rankings are built once a day from the full video history. This category and
+          timeframe has not been computed yet. Check back after tonight&apos;s run.
+        </EmptyState>
       )}
 
-      {!loading && error && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="creators-error">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <AlertCircle size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">Couldn't load the leaderboard</p>
-          <p className="text-xs text-muted-foreground max-w-xs">
-            Something went wrong fetching creators. Try switching niche or reloading.
-          </p>
-        </div>
-      )}
+      {!loading && error && <div data-testid="creators-error"><LoadFailed what="the leaderboard" onRetry={() => setAttempt(a => a + 1)} /></div>}
 
       {!loading && !error && !notComputed && total === 0 && (
-        <div className="flex flex-col items-center text-center py-20 px-6">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <Users size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">No creators in this view yet</p>
-          <p className="text-xs text-muted-foreground max-w-xs">
-            No creators posted about products in this niche and timeframe. Try a longer
-            window or switch niche to <span className="text-foreground">All Categories</span>.
-          </p>
-        </div>
+        <EmptyState icon={Users} title="No creators in this view yet">
+          No creators posted about products in this category and timeframe. Try a longer window or switch to All.
+        </EmptyState>
       )}
 
       {!loading && !error && !notComputed && creators.length > 0 && (
         <>
-          {/* Below xl the nine numeric columns cannot fit beside the sidebar, so each
-              creator is a card: a 56px avatar, the name, and the modeled GMV with
-              its confidence dot. Tapping opens the profile; the inline product
-              panel needs a table row to expand into. */}
-          <div className="xl:hidden grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {creators.map((c, i) => {
-              const rank = (page - 1) * limit + i + 1;
-              const hasGmv = c.metrics.attributedGmv > 0;
-              const name = c.display_name || c.handle || c.creator_key;
-              return (
-                <Link
-                  key={c.creator_key}
-                  href={creatorProfilePath(c.creator_key)}
-                  className="block rounded-xl border border-border bg-card p-4 no-underline active:bg-secondary/30 transition-colors"
-                  data-testid={`creator-card-${rank}`}
-                >
-                  <div className="flex items-center gap-3.5">
-                    <div className="relative flex-shrink-0">
-                      <img
-                        src={`/api/avatar?key=${encodeURIComponent(c.creator_key)}`}
-                        alt=""
-                        loading="lazy"
-                        className="h-14 w-14 rounded-full object-cover bg-secondary"
-                      />
-                      <span className={`absolute -top-1 -left-1 min-w-5 h-5 px-1 rounded-md flex items-center justify-center text-[10px] font-mono font-bold ${
-                        rank <= 3 ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
-                        {rank}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground truncate">{name}</p>
-                      {c.handle && (
-                        <p className="text-xs text-muted-foreground font-mono truncate">@{c.handle}</p>
-                      )}
-                      <p className="text-xs text-muted-foreground font-mono mt-1.5 flex flex-wrap gap-x-3">
-                        <span>{c.metrics.videosPosted.toLocaleString()} videos</span>
-                        <span>{c.metrics.distinctProducts.toLocaleString()} products</span>
-                        <span>{formatViews(c.metrics.viewsOnWindowVideos)} views</span>
-                      </p>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <ConfidenceDot value={c.metrics.gmvConfidence} hasGmv={hasGmv} />
-                        <span className="font-mono text-lg font-semibold text-foreground leading-none">
-                          {formatGmv(c.metrics.attributedGmv)}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground mt-1">Est. GMV</p>
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
+          <div className={GRID}>
+            {creators.map((c, i) => (
+              <CreatorCard key={c.creator_key} c={c} rank={(page - 1) * limit + i + 1} />
+            ))}
           </div>
 
-          <div className="hidden xl:block rounded-xl border border-border overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-card/50 text-[11px] uppercase tracking-wide text-muted-foreground">
-                  <th className="text-left font-medium py-3 pl-5 pr-3 w-12">#</th>
-                  <th className="text-left font-medium py-3 px-3 min-w-[200px]">Creator</th>
-                  <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Videos</th>
-                  <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Products</th>
-                  <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Views</th>
-                  <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Affiliate&nbsp;%</th>
-                  <th className="text-right font-medium py-3 px-3 whitespace-nowrap">
-                    Est. GMV (modeled)
-                  </th>
-                  <th className="text-right font-medium py-3 px-3 whitespace-nowrap">
-                    <span title={CONFIDENCE_TITLE} className="cursor-help">Confidence</span>
-                  </th>
-                  <th className="w-8" />
-                </tr>
-              </thead>
-              <tbody>
-                {creators.map((c, i) => {
-                  const rank = (page - 1) * limit + i + 1;
-                  const isOpen = expanded === c.creator_key;
-                  const hasGmv = c.metrics.attributedGmv > 0;
-                  return (
-                    <Fragment key={c.creator_key}>
-                    <tr
-                      className="border-b border-border/60 last:border-0 hover:bg-secondary/30 transition-colors cursor-pointer align-middle"
-                      onClick={() => setExpanded(isOpen ? null : c.creator_key)}
-                      data-testid={`creator-row-${rank}`}
-                    >
-                      <td className="py-3.5 pl-5 pr-3 font-mono text-xs text-muted-foreground">
-                        {rank}
-                      </td>
-                      <td className="py-3.5 px-3"><CreatorIdentity c={c} /></td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-foreground">
-                        {c.metrics.videosPosted.toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-foreground">
-                        {c.metrics.distinctProducts.toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-foreground">
-                        {formatViews(c.metrics.viewsOnWindowVideos)}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-muted-foreground">
-                        {Math.round(c.metrics.affiliateIntensity * 100)}%
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs font-semibold text-foreground">
-                        {formatGmv(c.metrics.attributedGmv)}
-                      </td>
-                      <td className="py-3.5 px-3 text-right">
-                        <ConfidenceDot value={c.metrics.gmvConfidence} hasGmv={hasGmv} />
-                      </td>
-                      <td className="py-3.5 pr-4 text-muted-foreground">
-                        {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                      </td>
-                    </tr>
-                    {/* Panel is emitted immediately after its own row so it
-                        opens inline, not at the bottom of the table body. */}
-                    {isOpen && (
-                    <tr className="border-b border-border/60 bg-secondary/20">
-                      <td colSpan={9} className="px-4 py-3">
-                        <div className="text-[11px] uppercase tracking-wide text-muted-foreground mb-2">
-                          Top products this window
-                        </div>
-                        {c.topProducts.length === 0 ? (
-                          <div className="text-xs text-muted-foreground">No products recorded.</div>
-                        ) : (
-                          <div className="flex flex-col gap-2">
-                            {c.topProducts.map(p => (
-                              <div key={p.product_id} className="flex items-center gap-3 min-w-0">
-                                <img
-                                  src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
-                                  alt=""
-                                  loading="lazy"
-                                  className="h-10 w-10 rounded object-cover bg-secondary flex-shrink-0"
-                                  onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }}
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="text-xs text-foreground truncate">
-                                    {p.title || p.product_id}
-                                  </div>
-                                  <div className="text-[11px] text-muted-foreground font-mono">
-                                    {p.videos} video{p.videos === 1 ? '' : 's'} · {formatViews(p.views)} views
-                                    {p.niche_slug ? ` · ${p.niche_slug}` : ''}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                    )}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Free tier sees the real top 5, then one upsell to the full list.
-              Paid tier keeps normal pagination. */}
+          {/* Free tier sees the real top 5, then a blurred glimpse and one
+              upsell to the full list. Paid tier keeps normal pagination. */}
           {!isPaid ? (
-            <div className="mt-6 mb-4">
-              <UpgradeCard
+            <div className="mb-4 mt-8">
+              <LockedPreview
                 testId="upsell-creators"
-                title={`Unlock ${Math.max(0, total - creators.length).toLocaleString()} more ranked affiliates`}
+                minHeight={300}
+                title={`Unlock ${Math.max(0, total - creators.length).toLocaleString()} more ranked creators`}
                 description="See who is really driving sales, in every category and both timeframes."
                 onClick={() => showPaywall('top_creators')}
-              />
+              >
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {Array.from({ length: 2 }, (_, i) => (
+                    <div key={i} className="surface p-5">
+                      <div className="flex items-center gap-4">
+                        <div className="h-16 w-16 rounded-full bg-muted" />
+                        <div className="flex-1 space-y-2"><div className="h-4 w-1/2 rounded-full bg-muted" /><div className="h-3 w-1/3 rounded-full bg-muted" /></div>
+                      </div>
+                      <div className="mt-5 h-12 rounded-xl bg-muted" />
+                    </div>
+                  ))}
+                </div>
+              </LockedPreview>
             </div>
           ) : totalPages > 1 ? (
             <Pager page={page} totalPages={totalPages} onPage={setPage} />

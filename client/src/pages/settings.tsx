@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { User, KeyRound, Trash2, Loader2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { ThemeToggle } from '@/components/AppSidebar';
 
 // What this page used to be: a Name and Email form with a Save button that had
 // no handler, default-category and default-timeframe selects that were stored
@@ -69,14 +70,14 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="p-5 md:p-8 max-w-3xl" data-testid="settings-page">
+    <div className="px-5 pb-10 pt-5 md:px-8 md:pt-8 max-w-3xl mx-auto" data-testid="settings-page">
       <div className="mb-8">
-        <h1 className="text-xl font-semibold text-foreground mb-1">Settings</h1>
+        <h1 className="title-lg text-foreground mb-1.5">Settings</h1>
         <p className="text-sm text-muted-foreground">Your account</p>
       </div>
 
       {/* Account */}
-      <div className="rounded-lg border border-border bg-card px-5 py-4 mb-4">
+      <div className="surface px-6 py-5 mb-4">
         <div className="flex items-center gap-2 mb-4">
           <User size={16} className="text-muted-foreground" />
           <h2 className="text-sm font-semibold text-foreground">Account</h2>
@@ -97,9 +98,20 @@ export default function SettingsPage() {
         </dl>
       </div>
 
+      {/* Appearance */}
+      <div className="surface px-6 py-5 mb-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Appearance</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">Light, dark, or follow your device.</p>
+          </div>
+          <ThemeToggle />
+        </div>
+      </div>
+
       {/* Password */}
       {hasPassword && (
-        <div className="rounded-lg border border-border bg-card px-5 py-4 mb-4">
+        <div className="surface px-6 py-5 mb-4">
           <div className="flex items-center gap-2 mb-3">
             <KeyRound size={16} className="text-muted-foreground" />
             <h2 className="text-sm font-semibold text-foreground">Password</h2>
@@ -116,7 +128,7 @@ export default function SettingsPage() {
               <button
                 onClick={handleSendReset}
                 disabled={resetState === 'sending' || !email}
-                className="inline-flex items-center gap-2 h-11 md:h-9 px-4 rounded-md text-xs font-bold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
+                className="inline-flex items-center gap-2 h-11 px-5 rounded-full text-sm font-semibold transition-colors disabled:opacity-50 bg-primary text-primary-foreground"
                 data-testid="btn-send-reset"
               >
                 {resetState === 'sending' && <Loader2 size={14} className="animate-spin" />}
@@ -129,7 +141,7 @@ export default function SettingsPage() {
       )}
 
       {/* Danger Zone */}
-      <div className="rounded-lg border border-destructive/30 bg-card px-5 py-4">
+      <div className="rounded-xl border border-destructive/30 bg-card px-6 py-5 shadow-soft">
         <div className="flex items-center gap-2 mb-3">
           <Trash2 size={16} className="text-destructive" />
           <h2 className="text-sm font-semibold text-destructive">Delete Account</h2>
@@ -148,13 +160,13 @@ export default function SettingsPage() {
             value={confirm}
             onChange={e => setConfirm(e.target.value)}
             autoComplete="off"
-            className="h-11 md:h-9 px-3 rounded-md text-sm font-mono border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-destructive sm:w-48"
+            className="h-11 px-4 rounded-full text-sm font-mono border border-border bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-destructive sm:w-48"
             data-testid="input-delete-confirm"
           />
           <button
             onClick={handleDelete}
             disabled={confirm !== CONFIRM_WORD || deleting}
-            className="inline-flex items-center justify-center gap-2 h-11 md:h-9 px-4 rounded-md text-xs font-bold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            className="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-semibold bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-colors disabled:opacity-40 disabled:pointer-events-none"
             data-testid="btn-delete-account"
           >
             {deleting && <Loader2 size={14} className="animate-spin" />}

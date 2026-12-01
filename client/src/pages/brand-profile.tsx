@@ -3,7 +3,11 @@ import { useRoute, Link } from 'wouter';
 import { formatViews, authHeader } from '@/lib/supabase';
 import { useSubscription } from '@/hooks/use-subscription';
 import { InfoTip } from '@/components/InfoTip';
-import { LoadingBar } from '@/components/LoadingBar';
+import { NA } from '@/components/NA';
+import { Thumb } from '@/components/Thumb';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/EmptyState';
+import { formatMoney } from '@/lib/format';
 import { productDetailPath } from '@/components/ProductSearch';
 import {
   ArrowLeft, ExternalLink, Lock, Store, AlertCircle, Package, ShoppingCart, Layers,
@@ -38,43 +42,18 @@ interface BrandData {
   tier: 'free' | 'paid';
 }
 
-// Same rule as every other money column in the app: no figure is an em dash,
-// never "$0" — that reads as "sold nothing" rather than "not modelled".
-function formatGmv(n: number | undefined | null): string {
-  if (n === undefined || n === null || !(n > 0)) return '—';
-  if (n >= 1_000_000) return '$' + (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1_000) return '$' + (n / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return '$' + n.toFixed(0);
-}
-
-function formatDate(s: string | null): string {
-  if (!s) return '—';
+function formatDate(s: string | null): string | null {
+  if (!s) return null;
   const t = Date.parse(s);
-  if (Number.isNaN(t)) return '—';
+  if (Number.isNaN(t)) return null;
   return new Date(t).toISOString().slice(0, 10);
 }
 
-function StatCard({
-  label, value, icon, hint, muted,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-  hint?: React.ReactNode;
-  muted?: boolean;
-}) {
+function StatCard({ label, icon, hint, children }: { label: string; icon: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-5 py-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground mb-1.5">
-        {icon}
-        <span>{label}</span>
-        {hint}
-      </div>
-      <div
-        className={`font-mono text-lg font-semibold ${muted ? 'text-muted-foreground' : 'text-foreground'}`}
-      >
-        {value}
-      </div>
+    <div className="surface px-5 py-4">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{icon}<span>{label}</span>{hint}</div>
+      <div className="font-mono text-[28px] font-bold leading-none tracking-tight text-foreground">{children}</div>
     </div>
   );
 }
@@ -132,37 +111,34 @@ export default function BrandProfilePage() {
     : 1;
 
   return (
-    <div className="p-5 md:p-8 max-w-[1400px] mx-auto">
+    <div className="px-5 pb-12 pt-4 md:px-8 md:pt-6 max-w-[1280px] mx-auto">
       <Link
         href="/dashboard/products"
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mb-4"
+        className="inline-flex h-11 -ml-1 items-center gap-1.5 pr-3 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground"
         data-testid="brand-profile-back"
       >
-        <ArrowLeft size={13} />
+        <ArrowLeft size={16} />
         Products
       </Link>
 
-      {loading && <LoadingBar loading={loading} />}
+      {loading && (
+        <div className="mt-2 space-y-6" role="status" aria-label="Loading brand">
+          <div className="flex items-center gap-5"><Skeleton className="h-24 w-24 rounded-3xl" /><Skeleton className="h-8 w-64 rounded-full" /></div>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>
+        </div>
+      )}
 
       {!loading && notFound && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="brand-profile-404">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <Store size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">Brand not found</p>
-          <p className="text-xs text-muted-foreground max-w-xs font-mono break-all">{sellerId}</p>
+        <div data-testid="brand-profile-404">
+          <EmptyState icon={Store} title="Brand not found"><span className="font-mono break-all">{sellerId}</span></EmptyState>
         </div>
       )}
 
       {!loading && error && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="brand-profile-error">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <AlertCircle size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">Couldn't load this brand</p>
-          <p className="text-xs text-muted-foreground max-w-xs">
-            Something went wrong. Try reloading the page.
-          </p>
+        <div data-testid="brand-profile-error">
+          <EmptyState icon={AlertCircle} title="Couldn't load this brand">
+            This is a problem reaching our servers, not a missing brand. Try reloading.
+          </EmptyState>
         </div>
       )}
 
@@ -170,35 +146,33 @@ export default function BrandProfilePage() {
         <>
           {/* Identity. Brands carry no logo in the catalogue, so the tile is a
               glyph rather than a broken image. */}
-          <div className="flex items-start gap-5 mb-8">
-            <div className="h-20 w-20 md:h-24 md:w-24 rounded-xl bg-secondary flex items-center justify-center flex-shrink-0">
-              <Store size={30} className="text-muted-foreground" />
+          <div className="mt-2 mb-10 flex items-center gap-5 md:gap-7">
+            <div className="flex h-24 w-24 flex-shrink-0 items-center justify-center rounded-3xl bg-secondary shadow-soft md:h-32 md:w-32">
+              <Store size={34} strokeWidth={1.4} className="text-muted-foreground" />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-semibold text-foreground break-words tracking-tight" data-testid="brand-profile-name">
-                {name}
-              </h1>
+              <h1 className="title-lg break-words text-foreground" data-testid="brand-profile-name">{name}</h1>
               {b.seller_tiktok_url ? (
                 <a
                   href={b.seller_tiktok_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-primary transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground no-underline hover:text-foreground md:min-h-0"
                   data-testid="brand-profile-tiktok"
                 >
                   Shop on TikTok
-                  <ExternalLink size={10} />
+                  <ExternalLink size={12} />
                 </a>
               ) : (
-                <span className="text-xs font-mono text-muted-foreground break-all">{b.seller_id}</span>
+                <span className="block break-all font-mono text-sm text-muted-foreground">{b.seller_id}</span>
               )}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-muted-foreground">
-                <span>
-                  First seen <span className="font-mono text-foreground">{formatDate(b.first_seen)}</span>
-                </span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                {formatDate(b.first_seen) && (
+                  <span>First seen <span className="font-mono text-foreground">{formatDate(b.first_seen)}</span></span>
+                )}
                 {b.niches.length > 0 && (
-                  <span className="font-mono text-foreground truncate max-w-full">
-                    {b.niches.slice(0, 4).join(' · ')}
+                  <span className="max-w-full truncate font-mono text-foreground">
+                    {b.niches.slice(0, 4).join(' \u00b7 ')}
                     {b.niches.length > 4 && ` +${b.niches.length - 4}`}
                   </span>
                 )}
@@ -206,30 +180,8 @@ export default function BrandProfilePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-            <StatCard
-              label="Products" icon={<Package size={11} />}
-              value={b.product_count.toLocaleString()}
-            />
-            <StatCard
-              label="Units sold" icon={<ShoppingCart size={11} />}
-              value={formatViews(b.total_sold)}
-              hint={
-                <InfoTip size={11}>
-                  Lifetime units across every product we track for this shop, as reported
-                  by TikTok Shop — not a 30-day figure.
-                </InfoTip>
-              }
-            />
-            <StatCard
-              label="Niches" icon={<Layers size={11} />}
-              value={b.niches.length.toLocaleString()}
-            />
-            <StatCard
-              label="Est. GMV 30d"
-              icon={<Lock size={11} className={isPaid ? 'opacity-0' : ''} />}
-              value={formatGmv(b.revenue30d?.estRevenue)}
-              muted={!b.revenue30d}
+          <div className="mb-12 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
+            <StatCard label="Est. GMV 30d" icon={<Lock size={13} className={isPaid ? 'hidden' : ''} />}
               hint={
                 <InfoTip size={11}>
                   Modeled from measured sales movement, not reported payouts.
@@ -244,112 +196,100 @@ export default function BrandProfilePage() {
                   )}
                 </InfoTip>
               }
-            />
+            >
+              {b.revenue30d && b.revenue30d.estRevenue > 0 ? formatMoney(b.revenue30d.estRevenue) : !isPaid ? (
+                <button type="button" onClick={() => showPaywall('brand_profile_products')} className="inline-flex items-center gap-1.5 text-base font-semibold text-muted-foreground" aria-label="Unlock GMV">
+                  <Lock size={14} /> Pro
+                </button>
+              ) : (
+                <NA reason="No modeled figure for this shop yet" />
+              )}
+            </StatCard>
+            <StatCard label="Products" icon={<Package size={13} />}>{b.product_count.toLocaleString()}</StatCard>
+            <StatCard label="Units sold" icon={<ShoppingCart size={13} />}
+              hint={
+                <InfoTip size={11}>
+                  Lifetime units across every product we track for this shop, as reported
+                  by TikTok Shop, not a 30-day figure.
+                </InfoTip>
+              }
+            >
+              {formatViews(b.total_sold)}
+            </StatCard>
+            <StatCard label="Categories" icon={<Layers size={13} />}>{b.niches.length.toLocaleString()}</StatCard>
           </div>
 
-          {/* Catalogue */}
-          <div className="flex items-center gap-2 mb-2">
-            <h2 className="text-sm font-semibold text-foreground">Catalogue</h2>
-            <span className="text-xs text-muted-foreground font-mono" data-testid="brand-products-total">
+          {/* Catalogue: pictures first */}
+          <div className="mb-4 flex flex-wrap items-baseline gap-x-3">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">Catalogue</h2>
+            <span className="font-mono text-xs text-muted-foreground" data-testid="brand-products-total">
               {data.productsTotal.toLocaleString()} total
             </span>
           </div>
           {data.products.length === 0 ? (
-            <div className="rounded-lg border border-border px-4 py-8 text-center text-xs text-muted-foreground mb-6">
+            <div className="surface mb-6 px-4 py-8 text-center text-sm text-muted-foreground">
               No products recorded for this brand.
             </div>
           ) : (
-            <div className="rounded-lg border border-border overflow-x-auto mb-3">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-card/50 text-[11px] uppercase tracking-wide text-muted-foreground">
-                    <th className="text-left font-medium py-3 pl-5 pr-3">Product</th>
-                    <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Price</th>
-                    <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Sold</th>
-                    <th className="text-right font-medium py-3 px-5 whitespace-nowrap">
-                      {isPaid ? 'Est. GMV 30d' : 'Est. GMV'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody data-testid="brand-profile-products">
-                  {data.products.map(p => (
-                    <tr key={p.product_id} className="border-b border-border/60 last:border-0">
-                      <td className="py-3.5 pl-5 pr-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={p.image_url}
-                            alt=""
-                            loading="lazy"
-                            className="h-12 w-12 rounded-md object-cover bg-secondary flex-shrink-0"
-                            onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }}
-                          />
-                          {/* Bounded so a 200-character title cannot push the
-                              numeric columns out of a 390px viewport. */}
-                          <div className="min-w-0 max-w-[520px]">
-                            <Link
-                              href={productDetailPath(p.product_id)}
-                              className="text-xs text-foreground hover:text-primary transition-colors line-clamp-2 leading-snug"
-                              data-testid={`brand-product-${p.product_id}`}
-                            >
-                              {p.title || p.product_id}
-                            </Link>
-                            {p.niche_slug && (
-                              <div className="text-[11px] text-muted-foreground font-mono">{p.niche_slug}</div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-foreground whitespace-nowrap">
-                        {p.sale_price != null && p.sale_price > 0 ? `$${p.sale_price.toFixed(2)}` : '—'}
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-foreground whitespace-nowrap">
-                        {formatViews(p.sold_count)}
-                      </td>
-                      <td
-                        className={`py-3.5 px-5 text-right font-mono text-xs whitespace-nowrap ${
-                          p.gmv30d ? 'text-foreground' : 'text-muted-foreground'
-                        }`}
-                      >
-                        {formatGmv(p.gmv30d?.estRevenue)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="mb-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4 xl:grid-cols-5" data-testid="brand-profile-products">
+              {data.products.map(p => (
+                <Link
+                  key={p.product_id}
+                  href={productDetailPath(p.product_id)}
+                  className="group block min-w-0 no-underline"
+                  data-testid={`brand-product-${p.product_id}`}
+                >
+                  <Thumb
+                    src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
+                    fallbackSrc={p.image_url}
+                    className="w-full rounded-2xl shadow-soft ring-1 ring-black/5 transition-transform duration-500 ease-spring group-hover:scale-[1.015] dark:ring-white/5"
+                  />
+                  {/* Bounded so a 200-character title cannot push the numbers out of a 390px viewport. */}
+                  <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-[14px] font-medium leading-5 text-foreground">{p.title || p.product_id}</p>
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    {p.sale_price != null && p.sale_price > 0 ? (
+                      <span className="font-mono text-[17px] font-semibold tracking-tight text-foreground">${p.sale_price.toFixed(2)}</span>
+                    ) : (
+                      <NA reason="TikTok has not reported a price for this product" />
+                    )}
+                    <span className="font-mono text-xs text-muted-foreground">{formatViews(p.sold_count)} sold</span>
+                  </div>
+                  <p className="mt-1 font-mono text-xs text-muted-foreground">
+                    {p.gmv30d && p.gmv30d.estRevenue > 0 ? `${formatMoney(p.gmv30d.estRevenue)} est. 30d` : isPaid ? <NA reason="Not ranked in the last 30 days" /> : null}
+                  </p>
+                </Link>
+              ))}
             </div>
           )}
 
           {/* Free is served the first 3 products by the API, and the total is
-              stated honestly above — the upsell promises only what Pro delivers. */}
+              stated honestly above: the upsell promises only what Pro delivers. */}
           {!isPaid && data.productsTotal > data.products.length ? (
             <button
               onClick={() => showPaywall('brand_profile_products')}
-              className="w-full mb-6 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-colors px-6 py-5 flex items-center justify-center gap-3 cursor-pointer"
+              className="mb-6 flex w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-primary/25 bg-primary/8 px-6 py-5 transition-colors hover:bg-primary/12"
               data-testid="upsell-brand-products"
             >
-              <Lock size={16} className="text-primary" />
-              <span className="text-sm font-semibold text-foreground text-left">
-                Unlock all {data.productsTotal.toLocaleString()} products from {name} and
-                their modeled GMV
+              <Lock size={16} className="text-primary-bright" />
+              <span className="text-left text-sm font-semibold text-foreground">
+                Unlock all {data.productsTotal.toLocaleString()} products from {name} and their modeled GMV
               </span>
             </button>
           ) : isPaid && totalPages > 1 ? (
-            <div className="flex items-center justify-center gap-2 mb-6">
+            <div className="mb-6 flex items-center justify-center gap-3">
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="h-9 px-3 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="h-11 rounded-full border border-card-border bg-card px-5 text-sm font-medium shadow-soft disabled:pointer-events-none disabled:opacity-30"
                 data-testid="brand-products-prev"
               >
                 Previous
               </button>
-              <span className="text-xs font-mono text-muted-foreground px-2">
-                {page} / {totalPages}
-              </span>
+              <span className="px-2 font-mono text-sm text-muted-foreground">{page} / {totalPages}</span>
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="h-9 px-3 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="h-11 rounded-full border border-card-border bg-card px-5 text-sm font-medium shadow-soft disabled:pointer-events-none disabled:opacity-30"
                 data-testid="brand-products-next"
               >
                 Next

@@ -4,9 +4,9 @@ import { useAuth } from '@/lib/auth';
 import { X, Lock, TrendingUp, BarChart3, Zap, Tag, Loader2 } from 'lucide-react';
 
 const FEATURE_MESSAGES: Record<string, string> = {
-  top_videos: 'Unlock the top 100 trending TikTok Shop videos — see what\'s going viral right now',
+  top_videos: 'Unlock the full video ranking, not just the top 10',
   category_filter: 'Unlock category filtering to find trending products in specific niches',
-  videos_101: 'Unlock access to all trending videos beyond the top 100',
+  videos_101: 'Unlock every ranked video beyond the top 10',
   timeframe: "Unlock all timeframes to see what's trending this week, month, and year",
   product_detail: 'Unlock detailed product analytics and insights',
   presets: 'Unlock opportunity views: High Potential Affiliate, Rapid Growth and New to TikBase',
@@ -60,11 +60,14 @@ export function PaywallModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-scrim/50 backdrop-blur-sm sm:items-center animate-in fade-in-0"
       onClick={closePaywall}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Upgrade to TikBase Pro"
     >
       <div
-        className="relative bg-background border border-border rounded-xl max-w-md w-full mx-4 p-6 md:p-8 max-h-[92vh] overflow-y-auto"
+        className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-popover-border bg-popover p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-float animate-in slide-in-from-bottom-8 duration-300 sm:mx-4 sm:rounded-3xl sm:p-8"
         onClick={e => e.stopPropagation()}
       >
         <button
@@ -76,25 +79,25 @@ export function PaywallModal() {
         </button>
 
         <div className="text-center mb-6">
-          <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-            <Lock size={24} className="text-primary" />
+          <div className="w-14 h-14 rounded-full bg-primary/12 flex items-center justify-center mx-auto mb-4">
+            <Lock size={24} className="text-primary-bright" />
           </div>
-          <h2 className="text-xl font-bold text-foreground mb-2">Upgrade to TikBase Pro</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-foreground mb-2">Upgrade to TikBase Pro</h2>
           <p className="text-sm text-muted-foreground">{message}</p>
         </div>
 
         <div className="space-y-3 mb-6">
           <div className="flex items-center gap-3 text-sm text-foreground">
-            <TrendingUp size={16} className="text-primary flex-shrink-0" />
-            <span>Unlimited trending videos &amp; products</span>
+            <TrendingUp size={16} className="text-primary-bright flex-shrink-0" />
+            <span>Top 400 products and 300 videos per category</span>
           </div>
           <div className="flex items-center gap-3 text-sm text-foreground">
-            <BarChart3 size={16} className="text-primary flex-shrink-0" />
-            <span>All timeframes — 1 Week to 1 Year</span>
+            <BarChart3 size={16} className="text-primary-bright flex-shrink-0" />
+            <span>All timeframes, 1 week to 1 year</span>
           </div>
           <div className="flex items-center gap-3 text-sm text-foreground">
-            <Zap size={16} className="text-primary flex-shrink-0" />
-            <span>Full product &amp; video analytics</span>
+            <Zap size={16} className="text-primary-bright flex-shrink-0" />
+            <span>Growth, daily sales chart and CSV export</span>
           </div>
         </div>
 
@@ -107,7 +110,7 @@ export function PaywallModal() {
               value={promoCode}
               onChange={e => setPromoCode(e.target.value)}
               placeholder="Discount code"
-              className="w-full h-11 pl-9 pr-3 rounded-lg text-sm border border-zinc-800 bg-zinc-900/50 text-foreground placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
+              className="w-full h-12 pl-10 pr-4 rounded-full text-sm border border-transparent bg-secondary text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:bg-card"
             />
           </div>
         </div>
@@ -116,7 +119,7 @@ export function PaywallModal() {
           <button
             onClick={() => handleCheckout('monthly')}
             disabled={loadingPlan !== null}
-            className="flex items-center justify-center gap-2 w-full h-12 rounded-lg text-center font-semibold text-sm transition-colors disabled:opacity-60 bg-primary text-primary-foreground"
+            className="flex items-center justify-center gap-2 w-full h-12 rounded-full text-center font-semibold text-[15px] shadow-soft transition-transform duration-200 ease-spring active:scale-[0.98] disabled:opacity-60 bg-primary text-primary-foreground"
           >
             {loadingPlan === 'monthly' && <Loader2 size={14} className="animate-spin" />}
             $44.99/month
@@ -124,19 +127,19 @@ export function PaywallModal() {
           <button
             onClick={() => handleCheckout('annual')}
             disabled={loadingPlan !== null}
-            className="flex items-center justify-center gap-2 w-full h-12 rounded-lg border border-primary text-primary text-center font-semibold text-sm hover:bg-primary/10 transition-colors disabled:opacity-60"
+            className="flex items-center justify-center gap-2 w-full h-12 rounded-full border border-primary/60 text-primary-bright text-center font-semibold text-[15px] hover:bg-primary/10 transition-colors disabled:opacity-60"
           >
             {loadingPlan === 'annual' && <Loader2 size={14} className="animate-spin" />}
-            $31.49/month (billed yearly) — Save 30%
+            $31.49/month, billed yearly (save 30%)
           </button>
         </div>
 
         {error && (
-          <p className="text-xs text-red-400 text-center mt-3">{error}</p>
+          <p className="text-xs text-destructive text-center mt-3">{error}</p>
         )}
 
         <p className="text-xs text-muted-foreground text-center mt-4">
-          Cancel anytime. Instant access after payment.
+          Cancel anytime from Billing.
         </p>
       </div>
     </div>

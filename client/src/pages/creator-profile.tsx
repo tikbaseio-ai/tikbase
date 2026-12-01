@@ -3,9 +3,15 @@ import { useRoute, Link } from 'wouter';
 import { formatViews, authHeader } from '@/lib/supabase';
 import { useSubscription } from '@/hooks/use-subscription';
 import { InfoTip } from '@/components/InfoTip';
-import { LoadingBar } from '@/components/LoadingBar';
+import { NA } from '@/components/NA';
+import { Face, Thumb } from '@/components/Thumb';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/EmptyState';
+import { LockedPreview } from '@/components/UpgradeCard';
+import { formatMoney } from '@/lib/format';
+import { productDetailPath } from '@/components/ProductSearch';
 import {
-  ArrowLeft, ExternalLink, Lock, UserX, AlertCircle, Video, Package, Eye, Percent,
+  ArrowLeft, ExternalLink, Lock, UserX, AlertCircle, Video, Package, Eye, Percent, BadgeDollarSign,
 } from 'lucide-react';
 import { decodeRouteParam } from '@/lib/route-param';
 
@@ -55,16 +61,6 @@ interface ProfileData {
   tier: 'free' | 'paid';
 }
 
-// Same rule as the leaderboard: a creator with no modelled figure gets an em
-// dash, never "$0" — that would read as "sold nothing" rather than "not
-// modelled".
-function formatGmv(n: number | undefined): string {
-  if (n === undefined || !(n > 0)) return '—';
-  if (n >= 1_000_000) return '$' + (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (n >= 1_000) return '$' + (n / 1_000).toFixed(1).replace(/\.0$/, '') + 'K';
-  return '$' + n.toFixed(0);
-}
-
 // product_videos.video_id is NULL on a large share of keyword-discovered rows,
 // so the id has to come off the URL as a fallback. Without this the strip
 // rendered <img src=""> — a broken-image glyph, not a placeholder.
@@ -74,34 +70,18 @@ function videoIdOf(v: ProfileVideo): string | null {
   return m ? m[1] : null;
 }
 
-function formatDate(s: string | null): string {
-  if (!s) return '—';
+function formatDate(s: string | null): string | null {
+  if (!s) return null;
   const t = Date.parse(s);
-  if (Number.isNaN(t)) return '—';
+  if (Number.isNaN(t)) return null;
   return new Date(t).toISOString().slice(0, 10);
 }
 
-function StatCard({
-  label, value, icon, hint, muted,
-}: {
-  label: string;
-  value: string;
-  icon: React.ReactNode;
-  hint?: React.ReactNode;
-  muted?: boolean;
-}) {
+function StatTile({ label, icon, hint, children }: { label: string; icon: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-5 py-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-muted-foreground mb-1.5">
-        {icon}
-        <span>{label}</span>
-        {hint}
-      </div>
-      <div
-        className={`font-mono text-lg font-semibold ${muted ? 'text-muted-foreground' : 'text-foreground'}`}
-      >
-        {value}
-      </div>
+    <div className="surface px-5 py-4">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{icon}<span>{label}</span>{hint}</div>
+      <div className="font-mono text-[28px] font-bold leading-none tracking-tight text-foreground">{children}</div>
     </div>
   );
 }
@@ -156,125 +136,88 @@ export default function CreatorProfilePage() {
     : 1;
 
   return (
-    <div className="p-5 md:p-8 max-w-[1400px] mx-auto">
+    <div className="px-5 pb-12 pt-4 md:px-8 md:pt-6 max-w-[1280px] mx-auto">
       <Link
         href="/dashboard/creators"
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mb-4"
+        className="inline-flex h-11 -ml-1 items-center gap-1.5 pr-3 text-sm font-medium text-muted-foreground no-underline transition-colors hover:text-foreground"
         data-testid="creator-profile-back"
       >
-        <ArrowLeft size={13} />
-        Top Affiliates
+        <ArrowLeft size={16} />
+        Top Creators
       </Link>
 
-      {loading && <LoadingBar loading={loading} />}
+      {loading && (
+        <div className="mt-2 space-y-6" role="status" aria-label="Loading creator">
+          <div className="flex items-center gap-5"><Skeleton className="h-24 w-24 rounded-full" /><div className="space-y-3"><Skeleton className="h-8 w-56 rounded-full" /><Skeleton className="h-4 w-32 rounded-full" /></div></div>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}</div>
+        </div>
+      )}
 
       {!loading && notFound && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="creator-profile-404">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <UserX size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">Creator not found</p>
-          <p className="text-xs text-muted-foreground max-w-xs font-mono break-all">{key}</p>
+        <div data-testid="creator-profile-404">
+          <EmptyState icon={UserX} title="Creator not found"><span className="font-mono break-all">{key}</span></EmptyState>
         </div>
       )}
 
       {!loading && error && (
-        <div className="flex flex-col items-center text-center py-20 px-6" data-testid="creator-profile-error">
-          <div className="w-11 h-11 rounded-full bg-secondary/60 flex items-center justify-center mb-3">
-            <AlertCircle size={20} className="text-muted-foreground" />
-          </div>
-          <p className="text-sm font-medium text-foreground mb-1">Couldn't load this creator</p>
-          <p className="text-xs text-muted-foreground max-w-xs">
-            Something went wrong. Try reloading the page.
-          </p>
+        <div data-testid="creator-profile-error">
+          <EmptyState icon={AlertCircle} title="Couldn't load this creator">
+            This is a problem reaching our servers, not a missing creator. Try reloading.
+          </EmptyState>
         </div>
       )}
 
       {!loading && !error && !notFound && data && (
         <>
           {/* Identity */}
-          <div className="flex items-start gap-5 mb-8">
-            <img
+          <div className="mt-2 mb-10 flex items-center gap-5 md:gap-7">
+            <Face
               src={data.creator.avatar_url}
-              alt=""
-              className="h-20 w-20 md:h-24 md:w-24 rounded-full object-cover bg-secondary flex-shrink-0"
-              data-testid="creator-profile-avatar"
+              name={name}
+              className="h-24 w-24 flex-shrink-0 text-3xl shadow-lift ring-4 ring-card md:h-32 md:w-32"
             />
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-semibold text-foreground truncate tracking-tight">{name}</h1>
+              <h1 className="title-lg truncate text-foreground" data-testid="creator-profile-avatar">{name}</h1>
               {/* Numeric-key creators have no handle and therefore no profile to
-                  link to — show the key rather than inventing an @id: URL. */}
+                  link to: show the key rather than inventing an @id URL. */}
               {data.creator.tiktok_url ? (
                 <a
                   href={data.creator.tiktok_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-xs font-mono text-muted-foreground hover:text-primary transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1 font-mono text-sm text-muted-foreground no-underline hover:text-foreground md:min-h-0"
                   data-testid="creator-profile-tiktok"
                 >
                   @{data.creator.handle}
-                  <ExternalLink size={10} />
+                  <ExternalLink size={12} />
                 </a>
               ) : (
-                <span className="text-xs font-mono text-muted-foreground" data-testid="creator-profile-nohandle">
+                <span className="block font-mono text-sm text-muted-foreground" data-testid="creator-profile-nohandle">
                   {data.creator.creator_key}
                 </span>
               )}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-muted-foreground">
-                <span>
-                  First seen <span className="font-mono text-foreground">{formatDate(data.creator.first_seen)}</span>
-                </span>
-                <span>
-                  Last seen <span className="font-mono text-foreground">{formatDate(data.creator.last_seen)}</span>
-                </span>
-                <span>
-                  <span className="font-mono text-foreground">{data.creator.videos_count.toLocaleString()}</span> videos all time
-                </span>
-                <span>
-                  <span className="font-mono text-foreground">{formatViews(data.lifetimeViews)}</span> lifetime views
-                </span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>First seen <span className="font-mono text-foreground">{formatDate(data.creator.first_seen) ?? 'unknown'}</span></span>
+                <span>Last seen <span className="font-mono text-foreground">{formatDate(data.creator.last_seen) ?? 'unknown'}</span></span>
+                <span><span className="font-mono text-foreground">{data.creator.videos_count.toLocaleString()}</span> videos all time</span>
+                <span><span className="font-mono text-foreground">{formatViews(data.lifetimeViews)}</span> lifetime views</span>
               </div>
             </div>
           </div>
 
           {/* 30-day stat cards */}
-          <div className="flex items-center gap-2 mb-2">
-            <h2 className="text-sm font-semibold text-foreground">Last 30 days</h2>
+          <div className="mb-4 flex items-center gap-2">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">Last 30 days</h2>
             <InfoTip size={12}>
-              Computed live from this creator's videos. A video counts toward a window by
+              Computed live from this creator&apos;s videos. A video counts toward a window by
               its post date; views are lifetime counts on videos posted in that window.
             </InfoTip>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
-            <StatCard
-              label="Videos" icon={<Video size={11} />}
-              value={(w30?.videos ?? 0).toLocaleString()}
-            />
-            <StatCard
-              label="Products" icon={<Package size={11} />}
-              value={(w30?.products ?? 0).toLocaleString()}
-            />
-            <StatCard
-              label="Views" icon={<Eye size={11} />}
-              value={formatViews(w30?.views ?? 0)}
-            />
-            <StatCard
-              label="Affiliate" icon={<Percent size={11} />}
-              value={
-                w30 && w30.affiliateIntensity !== null
-                  ? `${Math.round(w30.affiliateIntensity * 100)}%`
-                  : '—'
-              }
-              muted={!w30 || w30.affiliateIntensity === null}
-            />
-            <StatCard
-              label="Est. GMV"
-              icon={<Lock size={11} className={isPaid ? 'opacity-0' : ''} />}
-              value={formatGmv(data.gmv?.attributedGmv)}
-              muted={!data.gmv}
+          <div className="mb-12 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
+            <StatTile label="Est. GMV" icon={<BadgeDollarSign size={13} />}
               hint={
                 <InfoTip size={11}>
-                  Modeled attribution, not measured payouts — the product's estimated
+                  Modeled attribution, not measured payouts: the product&apos;s estimated
                   revenue split across the creators who posted about it.
                   {!isPaid && ' Available on Pro.'}
                   {data.gmv?.gmvConfidence !== undefined && (
@@ -283,135 +226,127 @@ export default function CreatorProfilePage() {
                   )}
                 </InfoTip>
               }
-            />
+            >
+              {data.gmv && data.gmv.attributedGmv > 0 ? formatMoney(data.gmv.attributedGmv) : !isPaid ? (
+                <button type="button" onClick={() => showPaywall('creator_profile_products')} className="inline-flex items-center gap-1.5 text-base font-semibold text-muted-foreground" aria-label="Unlock GMV">
+                  <Lock size={14} /> Pro
+                </button>
+              ) : (
+                <NA reason="No modeled figure: this creator promotes products we do not rank." />
+              )}
+            </StatTile>
+            <StatTile label="Videos" icon={<Video size={13} />}>{(w30?.videos ?? 0).toLocaleString()}</StatTile>
+            <StatTile label="Products" icon={<Package size={13} />}>{(w30?.products ?? 0).toLocaleString()}</StatTile>
+            <StatTile label="Views" icon={<Eye size={13} />}>{formatViews(w30?.views ?? 0)}</StatTile>
+            <StatTile label="Affiliate" icon={<Percent size={13} />}>
+              {w30 && w30.affiliateIntensity !== null ? `${Math.round(w30.affiliateIntensity * 100)}%` : <NA reason="No videos in this window to measure" />}
+            </StatTile>
           </div>
 
-          {/* Products */}
-          <div className="flex items-center gap-2 mb-2">
-            <h2 className="text-sm font-semibold text-foreground">Products promoted</h2>
-            <span className="text-xs text-muted-foreground font-mono">
-              {data.productsTotal.toLocaleString()} total
-            </span>
+          {/* Products: pictures first */}
+          <div className="mb-4 flex flex-wrap items-baseline gap-x-3">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">Products promoted</h2>
+            <span className="font-mono text-xs text-muted-foreground">{data.productsTotal.toLocaleString()} total</span>
           </div>
           {data.products.length === 0 ? (
-            <div className="rounded-lg border border-border px-4 py-8 text-center text-xs text-muted-foreground mb-6">
+            <div className="surface mb-6 px-4 py-8 text-center text-sm text-muted-foreground">
               No products recorded for this creator.
             </div>
           ) : (
-            <div className="rounded-lg border border-border overflow-x-auto mb-3">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border bg-card/50 text-[11px] uppercase tracking-wide text-muted-foreground">
-                    <th className="text-left font-medium py-3 pl-5 pr-3">Product</th>
-                    <th className="text-right font-medium py-3 px-3 whitespace-nowrap">Videos</th>
-                    <th className="text-right font-medium py-3 px-5 whitespace-nowrap">Views</th>
-                  </tr>
-                </thead>
-                <tbody data-testid="creator-profile-products">
-                  {data.products.map(p => (
-                    <tr key={p.product_id} className="border-b border-border/60 last:border-0">
-                      <td className="py-3.5 pl-5 pr-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
-                            alt=""
-                            loading="lazy"
-                            className="h-12 w-12 rounded-md object-cover bg-secondary flex-shrink-0"
-                            onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }}
-                          />
-                          {/* Bounded so a 200-character product title cannot
-                              push Videos/Views out of the viewport. */}
-                          <div className="min-w-0 max-w-[520px]">
-                            <div className="text-xs text-foreground truncate">
-                              {p.title || p.product_id}
-                            </div>
-                            {p.niche_slug && (
-                              <div className="text-[11px] text-muted-foreground font-mono">{p.niche_slug}</div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs text-foreground">
-                        {p.videos.toLocaleString()}
-                      </td>
-                      <td className="py-3.5 px-5 text-right font-mono text-xs text-foreground">
-                        {formatViews(p.views)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="mb-4 grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4 xl:grid-cols-5" data-testid="creator-profile-products">
+              {data.products.map(p => (
+                <Link key={p.product_id} href={productDetailPath(p.product_id)} className="group block min-w-0 no-underline">
+                  <Thumb
+                    src={`/api/thumb?product_id=${encodeURIComponent(p.product_id)}`}
+                    className="w-full rounded-2xl shadow-soft ring-1 ring-black/5 transition-transform duration-500 ease-spring group-hover:scale-[1.015] dark:ring-white/5"
+                  />
+                  {/* Bounded so a 200-character product title cannot push the stats out. */}
+                  <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-[14px] font-medium leading-5 text-foreground">{p.title || p.product_id}</p>
+                  <p className="mt-1 font-mono text-xs text-muted-foreground">
+                    {p.videos.toLocaleString()} video{p.videos === 1 ? '' : 's'} &middot; {formatViews(p.views)} views
+                  </p>
+                </Link>
+              ))}
             </div>
           )}
 
-          {/* Free tier is served the first 3 products by the API — the upsell
+          {/* Free tier is served the first 3 products by the API; the upsell
               promises only what Pro can actually deliver. */}
           {!isPaid && data.productsTotal > data.products.length ? (
             <button
               onClick={() => showPaywall('creator_profile_products')}
-              className="w-full mb-6 rounded-lg border border-primary/30 bg-primary/5 hover:bg-primary/10 transition-colors px-6 py-5 flex items-center justify-center gap-3 cursor-pointer"
+              className="mb-12 flex w-full cursor-pointer items-center justify-center gap-3 rounded-2xl border border-primary/25 bg-primary/8 px-6 py-5 transition-colors hover:bg-primary/12"
               data-testid="upsell-creator-products"
             >
-              <Lock size={16} className="text-primary" />
+              <Lock size={16} className="text-primary-bright" />
               <span className="text-sm font-semibold text-foreground">
-                Unlock all {data.productsTotal.toLocaleString()} products and this creator's
-                modeled GMV
+                Unlock all {data.productsTotal.toLocaleString()} products and this creator&apos;s modeled GMV
               </span>
             </button>
           ) : isPaid && totalPages > 1 ? (
-            <div className="flex items-center justify-center gap-2 mb-6">
+            <div className="mb-12 flex items-center justify-center gap-3">
               <button
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="h-9 px-3 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="h-11 rounded-full border border-card-border bg-card px-5 text-sm font-medium shadow-soft disabled:pointer-events-none disabled:opacity-30"
               >
                 Previous
               </button>
-              <span className="text-xs font-mono text-muted-foreground px-2">
-                {page} / {totalPages}
-              </span>
+              <span className="px-2 font-mono text-sm text-muted-foreground">{page} / {totalPages}</span>
               <button
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="h-9 px-3 rounded-md border border-border text-xs text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="h-11 rounded-full border border-card-border bg-card px-5 text-sm font-medium shadow-soft disabled:pointer-events-none disabled:opacity-30"
               >
                 Next
               </button>
             </div>
-          ) : null}
+          ) : <div className="mb-12" />}
 
-          {/* Videos */}
+          {/* Top videos. Free callers are served the first 3 by the API. */}
           {data.topVideos.length > 0 && (
             <>
-              <h2 className="text-sm font-semibold text-foreground mb-2">Top videos</h2>
-              <div className="flex gap-4 overflow-x-auto pb-2" data-testid="creator-profile-videos">
+              <h2 className="mb-4 text-xl font-semibold tracking-tight text-foreground">Top videos</h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5" data-testid="creator-profile-videos">
                 {data.topVideos.map((v, i) => {
                   const vid = videoIdOf(v);
                   return (
                     <a
                       key={v.video_id || v.video_url || i}
-                      href={v.video_url || '#'}
+                      href={v.video_url || undefined}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group flex-shrink-0 w-[140px]"
+                      className="group block min-w-0"
                     >
-                      <div className="relative rounded-md overflow-hidden bg-secondary aspect-[9/16]">
-                        {vid && (
-                          <img
-                            src={`/api/thumb?vid=${encodeURIComponent(vid)}`}
-                            alt=""
-                            loading="lazy"
-                            className="h-full w-full object-cover group-hover:opacity-80 transition-opacity"
-                          />
-                        )}
-                      </div>
-                      <div className="mt-1 text-[11px] font-mono text-muted-foreground">
-                        {formatViews(v.view_count)} views
-                      </div>
+                      <Thumb
+                        ratio="portrait"
+                        src={vid ? `/api/thumb?vid=${encodeURIComponent(vid)}` : null}
+                        className="w-full rounded-2xl shadow-soft ring-1 ring-black/5 transition-transform duration-500 ease-spring group-hover:scale-[1.015] dark:ring-white/5"
+                      >
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-scrim/80 to-transparent" aria-hidden="true" />
+                        <p className="absolute bottom-3 left-3 flex items-center gap-1.5 font-mono text-xl font-bold leading-none tracking-tight text-on-media">
+                          <Eye size={15} className="opacity-90" />{formatViews(v.view_count)}
+                        </p>
+                      </Thumb>
                     </a>
                   );
                 })}
               </div>
+              {!isPaid && (
+                <div className="mt-6">
+                  <LockedPreview
+                    testId="upsell-creator-videos"
+                    minHeight={260}
+                    title="See every top video from this creator"
+                    description="Free shows the first three. Pro shows the full strip."
+                    onClick={() => showPaywall('creator_profile_products')}
+                  >
+                    <div className="grid grid-cols-3 gap-3 lg:grid-cols-5">
+                      {Array.from({ length: 5 }, (_, i) => <div key={i} className="aspect-[9/16] rounded-2xl bg-muted" />)}
+                    </div>
+                  </LockedPreview>
+                </div>
+              )}
             </>
           )}
         </>

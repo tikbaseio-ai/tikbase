@@ -1,12 +1,15 @@
 import { Link, useLocation } from 'wouter';
-import { LayoutDashboard, Play, Package, Trophy, Bookmark, CreditCard, Receipt, Settings, LogOut } from 'lucide-react';
+import { LayoutDashboard, Play, ShoppingBag, Users, Bookmark, CreditCard, Receipt, Settings, LogOut, Sun, Moon, Monitor } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { useTheme, type ThemeChoice } from '@/lib/theme';
 
 export const NAV_ITEMS = [
   { path: '/dashboard/overview', label: 'Overview', icon: LayoutDashboard },
   { path: '/dashboard', label: 'Videos', icon: Play },
-  { path: '/dashboard/products', label: 'Products', icon: Package },
-  { path: '/dashboard/creators', label: 'Top Affiliates', icon: Trophy },
+  { path: '/dashboard/products', label: 'Products', icon: ShoppingBag },
+  // One term for the people in the leaderboard: creators. The tab bar says
+  // "Creators", the page says "Top Creators".
+  { path: '/dashboard/creators', label: 'Creators', icon: Users },
   { path: '/dashboard/saved', label: 'Saved', icon: Bookmark },
 ];
 
@@ -28,6 +31,49 @@ export function isNavActive(location: string, path: string): boolean {
   return location === path;
 }
 
+export function LogoMark({ className = 'h-8 w-8 text-[13px]' }: { className?: string }) {
+  return (
+    <div className={`flex items-center justify-center rounded-[10px] bg-primary font-bold tracking-tight text-primary-foreground shadow-soft ${className}`}>
+      TB
+    </div>
+  );
+}
+
+const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'system', label: 'Match device', icon: Monitor },
+  { value: 'dark', label: 'Dark', icon: Moon },
+];
+
+export function ThemeToggle({ className = '' }: { className?: string }) {
+  const { choice, setChoice } = useTheme();
+  return (
+    <div role="group" aria-label="Theme" className={`inline-flex items-center gap-0.5 rounded-full bg-secondary p-1 ${className}`}>
+      {THEMES.map(t => (
+        <button
+          key={t.value}
+          type="button"
+          onClick={() => setChoice(t.value)}
+          aria-pressed={choice === t.value}
+          aria-label={t.label}
+          title={t.label}
+          data-testid={`theme-${t.value}`}
+          className={`flex h-8 w-9 items-center justify-center rounded-full transition-[background-color,color,box-shadow] duration-200 ${
+            choice === t.value ? 'bg-card text-foreground shadow-soft' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <t.icon size={14} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const itemClass = (active: boolean) =>
+  `flex items-center gap-3 h-10 px-3 rounded-xl text-[14px] font-medium transition-colors duration-200 no-underline ${
+    active ? 'bg-primary/12 text-primary-bright' : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+  }`;
+
 /**
  * Desktop rail, md and up. Phones get MobileNav (a bottom tab bar) instead, so
  * there is no off-canvas drawer to hide behind a hamburger.
@@ -38,25 +84,17 @@ export default function AppSidebar() {
 
   return (
     <aside
-      className="hidden md:flex fixed left-0 top-0 bottom-0 w-[220px] z-50 flex-col border-r border-border bg-sidebar"
+      className="hidden md:flex fixed left-0 top-0 bottom-0 w-[232px] z-50 flex-col border-r glass glass-hairline"
       data-testid="sidebar"
     >
-      {/* Logo */}
-      <div className="h-14 flex items-center px-5 border-b border-border">
+      <div className="h-16 flex items-center px-5">
         <Link href="/dashboard" className="flex items-center gap-2.5 no-underline">
-          <div
-            className="w-8 h-8 rounded-md flex items-center justify-center font-mono font-bold text-sm bg-primary text-primary-foreground"
-          >
-            TB
-          </div>
-          <span className="text-foreground font-semibold text-sm tracking-wide">
-            TikBase
-          </span>
+          <LogoMark />
+          <span className="text-foreground font-semibold text-[17px] tracking-tight">TikBase</span>
         </Link>
       </div>
 
-      {/* Main nav */}
-      <nav className="flex-1 py-3 px-3 flex flex-col">
+      <nav className="flex-1 pb-3 px-3 flex flex-col" aria-label="Main">
         <div className="space-y-0.5">
           {NAV_ITEMS.map(item => {
             const active = isNavActive(location, item.path);
@@ -64,61 +102,50 @@ export default function AppSidebar() {
               <Link
                 key={item.path}
                 href={item.path}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors no-underline ${
-                  active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
-                }`}
+                aria-current={active ? 'page' : undefined}
+                className={itemClass(active)}
                 data-testid={`nav-${item.label.toLowerCase()}`}
               >
-                <item.icon size={16} strokeWidth={active ? 2.5 : 1.5} />
+                <item.icon size={18} strokeWidth={active ? 2.25 : 1.75} />
                 {item.label}
               </Link>
             );
           })}
         </div>
 
-        {/* Bottom nav items */}
-        <div className="mt-auto space-y-0.5 pt-3 border-t border-border">
+        <div className="mt-auto space-y-0.5 pt-3 border-t border-border/70">
           {BOTTOM_ITEMS.map(item => {
             const active = isNavActive(location, item.path);
             return (
               <Link
                 key={item.path}
                 href={item.path}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors no-underline ${
-                  active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-secondary/50'
-                }`}
+                aria-current={active ? 'page' : undefined}
+                className={itemClass(active)}
                 data-testid={`nav-${item.label.toLowerCase()}`}
               >
-                <item.icon size={16} strokeWidth={active ? 2.5 : 1.5} />
+                <item.icon size={18} strokeWidth={active ? 2.25 : 1.75} />
                 {item.label}
               </Link>
             );
           })}
           <button
             onClick={() => signOut()}
-            className="flex items-center gap-3 px-3 py-2 rounded-md text-[13px] font-medium transition-colors text-muted-foreground hover:text-foreground hover:bg-secondary/50 w-full border-none bg-transparent cursor-pointer text-left"
+            className={`${itemClass(false)} w-full border-none bg-transparent cursor-pointer text-left`}
             data-testid="nav-logout"
           >
-            <LogOut size={16} strokeWidth={1.5} />
+            <LogOut size={18} strokeWidth={1.75} />
             Log out
           </button>
         </div>
       </nav>
 
-      {/* Footer */}
-      <div className="px-5 py-3 border-t border-border">
-        <a
-          href="https://www.perplexity.ai/computer"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[10px] text-muted-foreground/50 hover:text-muted-foreground transition-colors no-underline"
-        >
-          Created with Perplexity Computer
-        </a>
+      <div className="px-4 pb-4 pt-3 border-t border-border/70 flex items-center justify-between gap-2">
+        <ThemeToggle />
+        <div className="flex flex-col items-end text-[11px] leading-4 text-muted-foreground">
+          <Link href="/terms" className="hover:text-foreground no-underline">Terms</Link>
+          <Link href="/privacy" className="hover:text-foreground no-underline">Privacy</Link>
+        </div>
       </div>
     </aside>
   );

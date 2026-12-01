@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
+import { Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { peekNext } from '@/lib/login-next';
 
 export default function LoginPage() {
   const { signInWithEmail, signInWithGoogle } = useAuth();
@@ -9,6 +11,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  // Set when a logged-out visitor opened an app page and was sent here.
+  const [wanted] = useState(peekNext);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -19,7 +23,8 @@ export default function LoginPage() {
       setError(error.message);
       setLoading(false);
     } else {
-      setLocation('/dashboard');
+      // PublicRoute sends a signed-in visitor on to where they were headed.
+      setLocation(peekNext() ?? '/dashboard');
     }
   }
 
@@ -30,21 +35,29 @@ export default function LoginPage() {
   }
 
   return (
-    <div
-      className="min-h-screen flex items-center justify-center px-4"
-      style={{ backgroundColor: '#0e0e10', fontFamily: "'Inter', sans-serif" }}
-    >
+    <div className="min-h-[100dvh] flex items-center justify-center px-4 py-10 bg-background">
       <div className="w-full max-w-md">
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center min-h-11 text-white font-black text-2xl tracking-tighter no-underline">TikBase</Link>
-          <h1 className="font-['Space_Grotesk'] text-3xl font-bold text-white mt-6 mb-2">Welcome back</h1>
-          <p className="text-[#adaaad] text-sm">Sign in to your account</p>
+          <Link href="/" className="inline-flex items-center min-h-11 text-foreground font-semibold text-2xl tracking-tight no-underline">TikBase</Link>
+          <h1 className="title-lg text-foreground mt-6 mb-2">Welcome back</h1>
+          <p className="text-muted-foreground text-sm">Sign in to your account</p>
         </div>
 
-        <div className="bg-[#19191c] rounded-2xl p-8">
+        {wanted && (
+          <div
+            className="mb-4 flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/10 px-4 py-3 text-sm text-foreground"
+            role="status"
+            data-testid="login-notice"
+          >
+            <Lock size={16} className="flex-shrink-0 text-primary-bright" />
+            Log in to view this page. We will take you straight there.
+          </div>
+        )}
+
+        <div className="surface rounded-2xl p-6 sm:p-8 shadow-lift">
           <button
             onClick={handleGoogle}
-            className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-full border border-[#48474a]/30 text-white font-['Space_Grotesk'] font-medium text-sm hover:bg-[#262528] transition-colors bg-transparent cursor-pointer mb-6"
+            className="w-full flex items-center justify-center gap-3 h-12 px-4 rounded-full border border-border text-foreground font-semibold text-[15px] hover:bg-secondary transition-colors bg-transparent cursor-pointer mb-6"
           >
             <svg width="18" height="18" viewBox="0 0 24 24">
               <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4" />
@@ -56,56 +69,56 @@ export default function LoginPage() {
           </button>
 
           <div className="flex items-center gap-4 mb-6">
-            <div className="flex-1 h-px bg-[#48474a]/30" />
-            <span className="text-[#767577] text-xs font-['Space_Grotesk'] uppercase tracking-wider">or</span>
-            <div className="flex-1 h-px bg-[#48474a]/30" />
+            <div className="flex-1 h-px bg-border" />
+            <span className="text-muted-foreground text-xs uppercase tracking-wider">or</span>
+            <div className="flex-1 h-px bg-border" />
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-[#8a8a8a] text-xs font-['Space_Grotesk'] mb-2 uppercase tracking-wider">Email</label>
+              <label className="block text-foreground/80 text-sm mb-1.5 font-medium">Email</label>
               <input
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 required
-                className="w-full px-4 py-3 rounded-lg bg-[#262528] border border-[#48474a]/15 text-white text-sm focus:outline-none focus:border-primary/40 transition-colors"
+                className="w-full h-12 px-4 rounded-xl text-base bg-secondary border border-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:border-primary/50 focus:bg-card transition-colors"
                 placeholder="you@example.com"
               />
             </div>
             <div>
-              <label className="block text-[#8a8a8a] text-xs font-['Space_Grotesk'] mb-2 uppercase tracking-wider">Password</label>
+              <label className="block text-foreground/80 text-sm mb-1.5 font-medium">Password</label>
               <input
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
-                className="w-full px-4 py-3 rounded-lg bg-[#262528] border border-[#48474a]/15 text-white text-sm focus:outline-none focus:border-primary/40 transition-colors"
+                className="w-full h-12 px-4 rounded-xl text-base bg-secondary border border-transparent text-foreground placeholder:text-muted-foreground text-sm focus:outline-none focus:border-primary/50 focus:bg-card transition-colors"
                 placeholder="Your password"
               />
             </div>
 
             <div className="text-right -mt-1">
-              <Link href="/forgot-password" className="text-[#adaaad] text-xs no-underline hover:text-primary hover:underline" data-testid="link-forgot-password">
+              <Link href="/forgot-password" className="text-muted-foreground text-xs no-underline hover:text-primary hover:underline" data-testid="link-forgot-password">
                 Forgot your password?
               </Link>
             </div>
 
             {error && (
-              <p className="text-[#ff7351] text-sm">{error}</p>
+              <p className="text-destructive text-sm">{error}</p>
             )}
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 rounded-full bg-primary text-primary-foreground font-['Space_Grotesk'] font-bold text-sm hover:brightness-110 active:scale-95 transition-all disabled:opacity-50 cursor-pointer border-none"
+              className="w-full h-12 rounded-full bg-primary text-primary-foreground font-semibold text-base shadow-soft active:scale-[0.98] transition-transform duration-200 disabled:opacity-50 cursor-pointer border-none"
             >
               {loading ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
         </div>
 
-        <p className="text-center mt-6 text-[#adaaad] text-sm">
+        <p className="text-center mt-6 text-muted-foreground text-sm">
           Don't have an account?{' '}
           <Link href="/signup" className="inline-flex items-center min-h-11 px-1 text-primary font-medium no-underline hover:underline">Sign up</Link>
         </p>

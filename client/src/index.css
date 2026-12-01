@@ -2,102 +2,146 @@
 @tailwind components;
 @tailwind utilities;
 
-/* TikBase - Dark-only theme */
+/* ==========================================================================
+   TikBase design system - one language, two themes.
+
+   Surfaces: page, card (raised), popover. Cards are separated from the page by
+   a hairline plus a soft layered shadow, not by a heavy box.
+   Radii: 16px cards, 12px controls, 24px sheets and heroes, full for chips.
+   Type: the platform UI face (SF Pro on Apple devices, Inter and system-ui
+   elsewhere). Numbers use the same face with tabular figures, so columns still
+   line up without a second family.
+   Accent: violet, set once per theme below (--primary, --primary-bright). No
+   component carries a colour literal.
+   Theme: `.dark` on <html>. Default follows the OS, a stored choice wins (see
+   lib/theme.tsx and the inline script in index.html).
+   ========================================================================== */
+
 :root {
-  --button-outline: rgba(255,255,255, .10);
-  --badge-outline: rgba(255,255,255, .05);
-  --opaque-button-border-intensity: 9;
-  --elevate-1: rgba(255,255,255, .04);
-  --elevate-2: rgba(255,255,255, .09);
-  --background: 240 10% 4%;
-  --foreground: 0 0% 95%;
-  --border: 240 5% 14%;
-  --card: 240 8% 6%;
-  --card-foreground: 0 0% 95%;
-  --card-border: 240 5% 11%;
-  --sidebar: 240 10% 5%;
-  --sidebar-foreground: 0 0% 95%;
-  --sidebar-border: 240 5% 12%;
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: 240 5% 12%;
-  --sidebar-accent-foreground: 0 0% 95%;
-  --sidebar-ring: var(--primary);
-  --popover: 240 8% 8%;
-  --popover-foreground: 0 0% 95%;
-  --popover-border: 240 5% 14%;
-  /* ------------------------------------------------------------------
-     BRAND ACCENT. Change these three lines and the whole app repaints —
-     every accent in the UI resolves here, and no component carries a
-     colour literal. (It used to: 132 hardcoded lime hex literals
-     spread across 20 files.)
+  color-scheme: light;
+  --background: 240 11% 96%;
+  --foreground: 240 6% 10%;
+  --border: 240 6% 88%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 6% 10%;
+  --card-border: 240 6% 90%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 6% 10%;
+  --popover-border: 240 6% 88%;
+  --sidebar: 240 11% 96%;
+  --sidebar-foreground: 240 6% 10%;
+  --sidebar-border: 240 6% 88%;
+  --sidebar-accent: 240 6% 92%;
+  --sidebar-accent-foreground: 240 6% 10%;
 
-     --primary is the fill: buttons, active pills, rank chips, the logo
-     mark, the confidence dot. Measured on #0a0a0c it reads 5.00:1, and
-     near-black on top of it reads 5.00:1 as well — white would be only
-     3.96:1, which is why the foreground stays dark.
+  /* Accent. The fill is deeper than the dark theme's so white text on it clears
+     4.5:1; --primary-bright is the same hue for small text on a tint. */
+  --primary: 271 76% 53%;
+  --primary-foreground: 0 0% 100%;
+  --primary-bright: 271 70% 42%;
+  --warning: 32 92% 36%;
+  --success: 152 60% 30%;
 
-     --primary-bright is the same hue lifted for SMALL TEXT SITTING ON A
-     PRIMARY TINT. #a855f7 text on bg-primary/10 measures 4.42:1, under
-     the 4.5:1 floor, and the Opportunity badge that uses it is 9px. At
-     72% lightness the same pairing is 5.74:1. Fills do not need it;
-     9-10px text on a tinted chip does.
-     ------------------------------------------------------------------ */
+  --secondary: 240 6% 93%;
+  --secondary-foreground: 240 6% 10%;
+  --muted: 240 6% 93%;
+  --muted-foreground: 240 4% 38%;
+  --accent: 240 6% 93%;
+  --accent-foreground: 240 6% 10%;
+  --destructive: 0 72% 45%;
+  --destructive-foreground: 0 0% 100%;
+  --input: 240 6% 80%;
+  --ring: var(--primary);
+
+  --chart-1: var(--primary);
+  --chart-2: 173 58% 32%;
+  --chart-3: 262 83% 55%;
+  --chart-4: 43 74% 40%;
+  --chart-5: 27 87% 45%;
+
+  --scrim: 240 10% 4%;
+  --elevate-1: rgba(0,0,0,.035);
+  --elevate-2: rgba(0,0,0,.08);
+  --button-outline: rgba(0,0,0,.10);
+  --badge-outline: rgba(0,0,0,.05);
+  --opaque-button-border-intensity: -8;
+
+  --shadow-soft: 0 1px 2px hsl(240 10% 10% / .04), 0 6px 20px -6px hsl(240 10% 10% / .08);
+  --shadow-lift: 0 2px 4px hsl(240 10% 10% / .05), 0 18px 40px -12px hsl(240 10% 10% / .18);
+  --shadow-float: 0 4px 8px hsl(240 10% 10% / .06), 0 30px 70px -20px hsl(240 10% 10% / .28);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-serif: Georgia, serif;
+  /* Numerals: same face, tabular figures (see .font-mono below). */
+  --font-mono: var(--font-sans);
+  --radius: 1rem;
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+  --ease-spring: cubic-bezier(.32, .72, 0, 1);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: 240 8% 4%;
+  --foreground: 0 0% 96%;
+  --border: 240 5% 16%;
+  --card: 240 6% 9%;
+  --card-foreground: 0 0% 96%;
+  --card-border: 240 5% 14%;
+  --popover: 240 6% 11%;
+  --popover-foreground: 0 0% 96%;
+  --popover-border: 240 5% 18%;
+  --sidebar: 240 8% 5%;
+  --sidebar-foreground: 0 0% 96%;
+  --sidebar-border: 240 5% 14%;
+  --sidebar-accent: 240 5% 13%;
+  --sidebar-accent-foreground: 0 0% 96%;
+
+  /* The fill measured on the page colour reads 5.00:1 against near-black text,
+     where white would be 3.96:1, so the foreground stays dark in this theme. */
   --primary: 271 91% 65%;
   --primary-foreground: 240 10% 4%;
-  --primary-bright: 271 91% 72%;
-  /* Amber, for the "modelled, not measured" half of the confidence dot.
-     Was a literal in ConfidenceDot.tsx. */
-  --warning: 38 92% 50%;
-  --secondary: 240 5% 12%;
-  --secondary-foreground: 0 0% 95%;
+  --primary-bright: 271 91% 74%;
+  --warning: 38 92% 55%;
+  --success: 152 55% 55%;
+
+  --secondary: 240 5% 13%;
+  --secondary-foreground: 0 0% 96%;
   --muted: 240 5% 14%;
-  --muted-foreground: 0 0% 55%;
-  --accent: 240 5% 12%;
-  --accent-foreground: 0 0% 95%;
-  --destructive: 0 84% 42%;
+  --muted-foreground: 240 4% 62%;
+  --accent: 240 5% 13%;
+  --accent-foreground: 0 0% 96%;
+  --destructive: 0 80% 58%;
   --destructive-foreground: 0 0% 98%;
-  --input: 240 5% 20%;
-  --ring: var(--primary);
-  --chart-1: var(--primary);
+  --input: 240 5% 22%;
+
   --chart-2: 173 58% 55%;
   --chart-3: 262 83% 68%;
   --chart-4: 43 74% 65%;
   --chart-5: 27 87% 65%;
-  --font-sans: 'IBM Plex Sans', sans-serif;
-  --font-serif: Georgia, serif;
-  --font-mono: 'IBM Plex Mono', monospace;
-  --radius: .5rem;
-  --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 2px 4px -1px hsl(0 0% 0% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 4px 6px -1px hsl(0 0% 0% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 8px 10px -1px hsl(0 0% 0% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --tracking-normal: 0em;
-  --spacing: 0.25rem;
 
-  --sidebar-primary-border: hsl(var(--sidebar-primary));
-  --sidebar-primary-border: hsl(from hsl(var(--sidebar-primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-  --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --sidebar-accent-border: hsl(from hsl(var(--sidebar-accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-  --primary-border: hsl(var(--primary));
-  --primary-border: hsl(from hsl(var(--primary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-  --secondary-border: hsl(var(--secondary));
-  --secondary-border: hsl(from hsl(var(--secondary)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-  --muted-border: hsl(var(--muted));
-  --muted-border: hsl(from hsl(var(--muted)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-  --accent-border: hsl(var(--accent));
-  --accent-border: hsl(from hsl(var(--accent)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
-  --destructive-border: hsl(var(--destructive));
-  --destructive-border: hsl(from hsl(var(--destructive)) h s calc(l + var(--opaque-button-border-intensity)) / alpha);
+  --elevate-1: rgba(255,255,255,.04);
+  --elevate-2: rgba(255,255,255,.09);
+  --button-outline: rgba(255,255,255,.10);
+  --badge-outline: rgba(255,255,255,.05);
+  --opaque-button-border-intensity: 9;
+
+  --shadow-soft: 0 1px 0 hsl(0 0% 100% / .04) inset, 0 8px 24px -8px hsl(0 0% 0% / .5);
+  --shadow-lift: 0 1px 0 hsl(0 0% 100% / .05) inset, 0 20px 44px -14px hsl(0 0% 0% / .7);
+  --shadow-float: 0 1px 0 hsl(0 0% 100% / .06) inset, 0 34px 80px -20px hsl(0 0% 0% / .85);
 }
 
-/* Force dark mode always */
-.dark {
-  /* Same as root - dark only app */
+:root {
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--primary);
+  --sidebar-primary-border: hsl(var(--sidebar-primary));
+  --sidebar-accent-border: hsl(var(--sidebar-accent));
+  --primary-border: hsl(var(--primary));
+  --secondary-border: hsl(var(--secondary));
+  --muted-border: hsl(var(--muted));
+  --accent-border: hsl(var(--accent));
+  --destructive-border: hsl(var(--destructive));
 }
 
 @layer base {
@@ -105,25 +149,136 @@
     @apply border-border;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     @apply font-sans antialiased bg-background text-foreground;
+    line-height: 1.5;
+    letter-spacing: -0.011em;
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3 {
+    letter-spacing: -0.022em;
+  }
+
+  /* Every metric, id, price, date and count: the same face, tabular figures. */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.012em;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / .28);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Translucent chrome: nav, tab bar, sticky search. */
+  .glass {
+    background-color: hsl(var(--background) / .72);
+    -webkit-backdrop-filter: saturate(180%) blur(22px);
+    backdrop-filter: saturate(180%) blur(22px);
+  }
+  .glass-hairline {
+    border-color: hsl(var(--border) / .7);
+  }
+
+  /* The one card: hairline + soft layered shadow, 20px radius. */
+  .surface {
+    @apply bg-card border border-card-border rounded-xl shadow-soft;
+  }
+
+  /* Type hierarchy. Big headlines are tight, body is loose. */
+  .display {
+    font-size: clamp(2.5rem, 7.2vw, 5.25rem);
+    line-height: 1.02;
+    letter-spacing: -0.04em;
+    font-weight: 700;
+  }
+  .headline {
+    font-size: clamp(1.875rem, 4.4vw, 3.25rem);
+    line-height: 1.06;
+    letter-spacing: -0.032em;
+    font-weight: 700;
+  }
+  .title-lg {
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    line-height: 1.12;
+    letter-spacing: -0.026em;
+    font-weight: 700;
+  }
+  .eyebrow {
+    @apply text-xs font-semibold uppercase text-muted-foreground;
+    letter-spacing: 0.08em;
+  }
+  .num-xl {
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    line-height: 1;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Scroll rows (category chips, rails): no bar, edge to edge on a phone. */
+  .scroll-row {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .scroll-row::-webkit-scrollbar { display: none; }
+  .scroll-row > * { scroll-snap-align: start; flex-shrink: 0; }
+
+  .shimmer {
+    background-image: linear-gradient(100deg, transparent 20%, hsl(var(--foreground) / .06) 50%, transparent 80%);
+    background-size: 200% 100%;
+    animation: shimmer 1.6s linear infinite;
   }
 }
 
 /* Custom scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted));
-  border-radius: 3px;
+  background: hsl(var(--muted-foreground) / .3);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground));
+  background: hsl(var(--muted-foreground) / .5);
+  background-clip: content-box;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer utilities {

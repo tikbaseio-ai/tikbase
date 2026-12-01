@@ -5,10 +5,23 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      // 8 / 12 / 16 / 20 / 24. Controls are md (12), cards xl (20), sheets and
+      // heroes 2xl (24), chips and pills are full.
       borderRadius: {
-        lg: ".5625rem", /* 9px */
-        md: ".375rem", /* 6px */
-        sm: ".1875rem", /* 3px */
+        sm: ".5rem",
+        md: ".75rem",
+        lg: "1rem",
+        xl: "1.25rem",
+        "2xl": "1.5rem",
+        "3xl": "2rem",
+      },
+      boxShadow: {
+        soft: "var(--shadow-soft)",
+        lift: "var(--shadow-lift)",
+        float: "var(--shadow-float)",
+      },
+      transitionTimingFunction: {
+        spring: "var(--ease-spring)",
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -30,11 +43,13 @@ export default {
           DEFAULT: "hsl(var(--primary) / <alpha-value>)",
           foreground: "hsl(var(--primary-foreground) / <alpha-value>)",
           border: "var(--primary-border)",
-          // The accent lifted for small text on a primary tint — see the
-          // contrast note in index.css. Not a second brand colour.
+          // The accent adjusted for small text on a primary tint (see the
+          // contrast note in index.css). Not a second brand colour.
           bright: "hsl(var(--primary-bright) / <alpha-value>)",
         },
         warning: "hsl(var(--warning) / <alpha-value>)",
+        success: "hsl(var(--success) / <alpha-value>)",
+        scrim: "hsl(var(--scrim) / <alpha-value>)",
         secondary: {
           DEFAULT: "hsl(var(--secondary) / <alpha-value>)",
           foreground: "hsl(var(--secondary-foreground) / <alpha-value>)",
@@ -100,10 +115,20 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        shimmer: {
+          from: { backgroundPosition: "200% 0" },
+          to: { backgroundPosition: "-200% 0" },
+        },
+        "fade-up": {
+          from: { opacity: "0", transform: "translateY(8px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
+        shimmer: "shimmer 1.6s linear infinite",
+        "fade-up": "fade-up .4s var(--ease-spring) both",
       },
     },
   },

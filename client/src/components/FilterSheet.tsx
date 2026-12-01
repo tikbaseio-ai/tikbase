@@ -33,7 +33,7 @@ export function FilterSheet({
           <SheetTrigger asChild>
             <button
               type="button"
-              className="flex-1 min-w-0 h-11 px-4 rounded-lg border border-border bg-card flex items-center gap-2.5 text-left"
+              className="flex-1 min-w-0 h-11 px-4 rounded-full border border-card-border bg-card shadow-soft flex items-center gap-2.5 text-left transition-transform duration-200 ease-spring active:scale-[0.98]"
               data-testid="filters-open"
             >
               <SlidersHorizontal size={16} className="text-muted-foreground flex-shrink-0" />
@@ -43,10 +43,11 @@ export function FilterSheet({
           </SheetTrigger>
           <SheetContent
             side="bottom"
-            className="rounded-t-2xl max-h-[88vh] overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
+            className="rounded-t-3xl max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
           >
-            <SheetHeader className="mb-4 text-left">
-              <SheetTitle className="text-base">Filters</SheetTitle>
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-muted-foreground/30" aria-hidden="true" />
+            <SheetHeader className="mb-5 text-left">
+              <SheetTitle className="text-xl tracking-tight">Filters</SheetTitle>
             </SheetHeader>
             <InSheet.Provider value={true}>
               <div className="flex flex-col gap-5">{children}</div>
@@ -54,7 +55,7 @@ export function FilterSheet({
             <SheetClose asChild>
               <button
                 type="button"
-                className="mt-6 w-full h-12 rounded-lg bg-primary text-primary-foreground text-sm font-semibold"
+                className="mt-6 w-full h-12 rounded-full bg-primary text-primary-foreground text-base font-semibold shadow-soft"
               >
                 Show results
               </button>
@@ -81,7 +82,7 @@ export function FilterField({ label, children, inlineLabel = false }: { label: s
   if (!inSheet) return <>{children}</>;
   return (
     <div>
-      <div className="text-xs font-medium text-muted-foreground mb-2">{label}</div>
+      <div className="eyebrow mb-2.5">{label}</div>
       {children}
     </div>
   );
@@ -125,7 +126,7 @@ export function Segmented<T extends string>({
       className={
         inSheet
           ? 'flex flex-wrap gap-2'
-          : 'flex items-center gap-1 bg-card rounded-lg p-1 border border-border max-w-full overflow-x-auto'
+          : 'flex items-center gap-0.5 bg-secondary rounded-full p-1 max-w-full overflow-x-auto scrollbar-none'
       }
     >
       {options.map(o => {
@@ -139,11 +140,13 @@ export function Segmented<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(o.value)}
             data-testid={o.testId}
-            className={`flex-shrink-0 inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:opacity-40 disabled:pointer-events-none ${
-              inSheet ? 'h-11 px-4 text-sm border' : 'h-11 md:h-8 px-3.5 md:px-3 text-sm md:text-xs'
+            className={`flex-shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-[background-color,color,box-shadow] duration-200 disabled:opacity-40 disabled:pointer-events-none ${
+              inSheet ? 'h-11 px-5 text-sm border' : 'h-11 md:h-8 px-4 text-sm md:text-[13px]'
             } ${o.mono ? 'font-mono' : ''} ${
               active
-                ? 'bg-primary text-primary-foreground border-primary'
+                ? inSheet
+                  ? 'bg-foreground text-background border-foreground'
+                  : 'bg-card text-foreground shadow-soft'
                 : `text-muted-foreground hover:text-foreground ${inSheet ? 'border-border bg-card' : ''}`
             }`}
           >
@@ -157,4 +160,4 @@ export function Segmented<T extends string>({
 }
 
 export const selectClass =
-  'h-11 md:h-9 w-full md:w-auto px-3 rounded-lg md:rounded-md text-sm font-medium border border-border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer';
+  'h-11 md:h-10 w-full md:w-auto px-4 rounded-full text-sm font-medium border border-card-border bg-card text-foreground shadow-soft focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer';

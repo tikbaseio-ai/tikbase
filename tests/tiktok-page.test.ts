@@ -12,6 +12,7 @@ import {
 } from '../api/_lib/tiktok-page';
 import { serveProductThumb, serveVideoThumb } from '../api/thumb';
 import { serveAvatar } from '../api/avatar';
+import { browserSafeType } from '../api/_lib/image-guard';
 import { fakeSupabase, fakeRes } from './fake-supabase';
 
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...new Array(600).fill(7)]);
@@ -188,4 +189,36 @@ test('avatar: nothing resolvable is the placeholder', async () => {
   const res = fakeRes();
   await serveAvatar(sb, 'someone', res);
   assert.equal(res.headers['X-Avatar-Source'], 'placeholder');
+});
+
+const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(600, 1)]);
+
+test('avatar: a stored HEIC is a miss and is replaced by a browser-safe image', async () => {
+  stubNetwork(pageHtml());
+  const sb = fakeSupabase({
+    creators: [{ creator_key: 'someone', avatar_url: null }],
+    product_videos: [{ creator_key: 'someone', video_id: VID }],
+  });
+  sb.objects.set('thumbnails/avatars/someone.jpg', { buf: HEIC, contentType: 'image/heic' });
+  const res = fakeRes();
+  await serveAvatar(sb, 'someone', res);
+  assert.equal(res.headers['X-Avatar-Source'], 'page');
+  assert.equal(sb.objects.get('thumbnails/avatars/someone.jpg').contentType, 'image/jpeg');
+});
+
+test('avatar: a stored webp is still a hit', async () => {
+  const seen = stubNetwork(pageHtml());
+  const sb = fakeSupabase();
+  sb.objects.set('thumbnails/avatars/someone.jpg', { buf: JPEG, contentType: 'image/webp' });
+  const res = fakeRes();
+  await serveAvatar(sb, 'someone', res);
+  assert.equal(res.headers['X-Avatar-Source'], 'storage');
+  assert.equal(seen.length, 0);
+});
+
+test('image types: HEIC is not browser-safe, the rest are', () => {
+  assert.equal(browserSafeType('image/heic'), false);
+  assert.equal(browserSafeType('image/svg+xml'), false);
+  assert.equal(browserSafeType(undefined), false);
+  for (const t of ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']) assert.equal(browserSafeType(t), true);
 });

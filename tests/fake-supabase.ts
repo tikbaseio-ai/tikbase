@@ -13,7 +13,7 @@ export function fakeSupabase(rows: Rows = {}) {
           const prefix = `${bucket}/${folder}/`;
           const data = [...objects.keys()]
             .filter((k) => k.startsWith(prefix))
-            .map((k) => ({ name: k.slice(prefix.length) }))
+            .map((k) => ({ name: k.slice(prefix.length), metadata: { mimetype: objects.get(k)!.contentType } }))
             .filter((f) => !opts.search || f.name.includes(opts.search));
           return { data, error: null };
         },

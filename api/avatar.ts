@@ -32,7 +32,7 @@ import {
   cacheAvatar,
   isSignedUrlLive,
 } from './_lib/avatar-cache.js';
-import { acceptableImage } from './_lib/image-guard.js';
+import { acceptableImage, browserSafeType } from './_lib/image-guard.js';
 import { fetchImageBytes, fetchVideoPage, videoIdFromUrl } from './_lib/tiktok-page.js';
 
 function admin() {
@@ -90,7 +90,10 @@ export async function serveAvatar(supabase: ReturnType<typeof admin>, key: strin
     const { data: list } = await supabase.storage
       .from(AVATAR_BUCKET)
       .list(AVATAR_PREFIX, { limit: 1, search: name });
-    if (list && list.some((f) => f.name === name)) {
+    // A stored HEIC (the warmer cached some) cannot be drawn outside Safari, so it
+    // counts as a miss and is replaced below.
+    const hit = list?.find((f) => f.name === name);
+    if (hit && browserSafeType((hit as any).metadata?.mimetype ?? 'image/jpeg')) {
       return redirectTo(publicUrl, 'storage', true);
     }
   } catch {
@@ -111,7 +114,9 @@ export async function serveAvatar(supabase: ReturnType<typeof admin>, key: strin
 
     if (src && isSignedUrlLive(src)) {
       const result = await cacheAvatar(supabase, key, src);
-      if (result.outcome === 'stored') return redirectTo(result.publicUrl, 'origin', true);
+      if (result.outcome === 'stored' && browserSafeType(result.contentType)) {
+        return redirectTo(result.publicUrl, 'origin', true);
+      }
     }
 
     const { data: vids } = await supabase
@@ -129,7 +134,7 @@ export async function serveAvatar(supabase: ReturnType<typeof admin>, key: strin
       const buf = await fetchImageBytes(page.avatar);
       if (!buf) continue;
       const verdict = acceptableImage(buf);
-      if (!verdict.ok) continue;
+      if (!verdict.ok || !browserSafeType(verdict.contentType)) continue;
       const { error } = await supabase.storage
         .from(AVATAR_BUCKET)
         .upload(avatarStoragePath(key), buf, {

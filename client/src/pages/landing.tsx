@@ -203,7 +203,7 @@ export default function LandingPage() {
               <h2 className="headline">Built for the thumb.</h2>
               <p className="mt-5 text-lg leading-relaxed text-muted-foreground">A tab bar at the bottom, a search bar that stays put, chips you swipe, and filters in a sheet. It works the way the apps you already use do.</p>
               <ul className="mt-6 space-y-3">
-                {['Two-column product cards with big photos', 'Filters in a bottom sheet', 'Light and dark, following your device'].map(b => (
+                {['Two-column product cards with big photos', 'Filters in a bottom sheet', 'Dark by default, light whenever you want it'].map(b => (
                   <li key={b} className="flex gap-3 text-[15px] text-foreground/90"><Check size={18} className="mt-0.5 flex-shrink-0 text-primary" />{b}</li>
                 ))}
               </ul>

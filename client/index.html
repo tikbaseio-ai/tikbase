@@ -1,22 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>TikBase - TikTok Shop Analytics</title>
     <meta name="description" content="TikTok Shop analytics dashboard - track trending videos, top products, and performance data across niches." />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
-    <meta name="color-scheme" content="light dark" />
-    <!-- Set the theme before first paint so there is no flash. Stored choice
-         wins, otherwise the OS preference. Keep in step with lib/theme.tsx. -->
+    <meta name="theme-color" content="#09090b" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- Dark is the default: the class is in the markup above, so a new visitor
+         never sees light, even for a frame. This script only takes it OFF for a
+         stored 'light', or a stored 'system' on a light OS. Keep in step with
+         lib/theme-resolve.ts. -->
     <script>
       (function () {
         try {
           var t = localStorage.getItem('tikbase-theme');
-          var dark = t === 'dark' || (t !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (dark) document.documentElement.classList.add('dark');
+          var dark = t === 'light' ? false : t === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
+          if (!dark) {
+            document.documentElement.classList.remove('dark');
+            var m = document.querySelector('meta[name=theme-color]');
+            if (m) m.setAttribute('content', '#f5f5f7');
+          }
         } catch (e) {}
       })();
     </script>

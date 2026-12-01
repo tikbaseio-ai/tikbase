@@ -24,6 +24,10 @@ export interface ProductEstimates {
   velocityRatio: number | null;      // what % of total views came from this period
   hasRealPrice: boolean;      // true if product has a real price (not category median)
   hasRealDelta: boolean;      // true if estPeriodUnitsSold came from real snapshots
+  /** Holdout error (whole percent) of the fitted rate behind a modeled figure.
+   *  Absent or null unless a real calibration fit produced this number. */
+  errorBandPct?: number | null;
+  estimateBasis?: 'measured' | 'calibrated' | 'heuristic' | null;
   /** The view-stats read failed for this product. Its view fields are unknown,
    *  not zero, and any estimate present came from a measured snapshot delta. */
   viewsUnknown?: boolean;

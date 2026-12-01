@@ -104,7 +104,7 @@ export default function PlansPage() {
         </span>
         <button
           onClick={() => setAnnual(!annual)}
-          className={`relative w-11 h-6 rounded-full transition-colors ${
+          className={`relative w-11 h-6 rounded-full transition-colors before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] ${
             annual ? 'bg-primary' : 'bg-muted'
           }`}
           data-testid="billing-toggle"
@@ -138,7 +138,7 @@ export default function PlansPage() {
             <span className="text-sm text-muted-foreground ml-1">/mo</span>
           </div>
           <button
-            className="w-full h-10 rounded-md border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors mb-6"
+            className="w-full h-11 rounded-md border border-border text-sm font-medium text-foreground hover:bg-secondary transition-colors mb-6"
             data-testid="btn-current-plan"
           >
             Current Plan
@@ -197,7 +197,7 @@ export default function PlansPage() {
                   value={promoCode}
                   onChange={e => setPromoCode(e.target.value)}
                   placeholder="Discount code"
-                  className="w-full h-10 pl-9 pr-3 rounded-md text-sm border border-border bg-zinc-900/50 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
+                  className="w-full h-11 pl-9 pr-3 rounded-md text-sm border border-border bg-zinc-900/50 text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50 focus:border-primary/50"
                   data-testid="promo-code-input"
                 />
               </div>
@@ -207,7 +207,7 @@ export default function PlansPage() {
           <button
             onClick={handleUpgrade}
             disabled={loading}
-            className="w-full h-10 rounded-md text-sm font-bold transition-colors mb-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none bg-primary text-primary-foreground"
+            className="w-full h-11 rounded-md text-sm font-bold transition-colors mb-2 flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none bg-primary text-primary-foreground"
             data-testid="btn-upgrade"
           >
             {loading && <Loader2 size={15} className="animate-spin" />}
@@ -263,7 +263,7 @@ export default function PlansPage() {
       <div className="mt-6 text-center">
         <a
           href="#/dashboard/billing"
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
+          className="inline-flex items-center min-h-11 text-sm text-muted-foreground hover:text-foreground transition-colors no-underline"
           onClick={(e) => {
             e.preventDefault();
             window.location.hash = '#/dashboard/billing';

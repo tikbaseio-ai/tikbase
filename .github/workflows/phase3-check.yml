@@ -1,0 +1,58 @@
+name: Phase 3 check (manual, scoped)
+
+# Manual only. No schedule, no push trigger. Runs ONLY the snapshot phase on a
+# small number of products, to prove that a fix reads the vendor's response and
+# writes snapshots before the full nightly run spends about 7,000 credits.
+#
+# Cost: one ScrapeCreators credit per product fetched. The number is the `limit`
+# input (default 40, refused above 100). Phases 1, 2, 4, discovery and precompute
+# do not run. The job exits non-zero when no sales are read (pipeline/product-response.js).
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Products to snapshot (1 credit each). Default 40, maximum 100."
+        required: false
+        default: "40"
+
+concurrency:
+  group: phase3-check
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  phase3-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate limit
+        env:
+          LIMIT: ${{ github.event.inputs.limit }}
+        run: |
+          if ! [[ "$LIMIT" =~ ^[0-9]+$ ]] || [ "$LIMIT" -lt 1 ] || [ "$LIMIT" -gt 100 ]; then
+            echo "limit must be a whole number from 1 to 100 (got '$LIMIT')"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Snapshot phase only
+        env:
+          SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          LIMIT: ${{ github.event.inputs.limit }}
+        run: node pipeline/tikbase-daily-refresh.js --phase3-only "$LIMIT"

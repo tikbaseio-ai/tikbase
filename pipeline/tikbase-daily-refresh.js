@@ -25,8 +25,6 @@ import {
 } from "./call-budget.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
 import { readFileSync, writeFileSync, existsSync } from "fs";
-import { fileURLToPath } from "url";
-import { dirname, join } from "path";
 import {
   mergeCandidates,
   planProductRows,
@@ -35,6 +33,8 @@ import {
   splitRotation,
   soldCountFills,
 } from "./product-merge.js";
+import { fileURLToPath } from "url";
+import { dirname, join } from "path";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);

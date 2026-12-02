@@ -24,6 +24,8 @@ import {
   PHASE4_MAX_LOOKUPS,
 } from "./call-budget.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
+import { planVideoWrites, loadExistingVideos, applyVideoUpdates } from "./video-freshness.js";
+import { variationMode, pickVariant, variantQuery, createVariantBreaker } from "./query-variation.js";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -157,6 +159,7 @@ const stats = {
   credits_at_start: null,
   credits_remaining: null,
   phase1_videos: 0,
+  phase1_videos_refreshed: 0,
   phase1_products: 0,
   phase2_products: 0,
   phase2_birth_snapshots: 0,
@@ -712,15 +715,31 @@ async function phase1() {
   const videosToUpsert = [];
   const productsToUpsert = [];
 
+  // Query variation (off by default). One call per query either way, so the
+  // call plan is unchanged: this only changes WHICH videos each call returns.
+  // See pipeline/query-variation.js.
+  const variation = variationMode(process.env.PHASE1_QUERY_VARIATION);
+  const variantBreaker = createVariantBreaker();
+  const variantCounts = {};
+  let queryIndex = -1;
+  console.log(`  Query variation: ${variation}`);
+
   for (const [nicheSlug, queries] of Object.entries(KEYWORD_QUERIES)) {
     const nicheLabel = NICHE_LABELS[nicheSlug];
     console.log(`  Niche: ${nicheLabel} (${queries.length} queries)`);
 
     for (const query of queries) {
+      queryIndex++;
+      const variant = variantBreaker.open
+        ? pickVariant("off", today(), queryIndex)
+        : pickVariant(variation, today(), queryIndex);
+      const usingVariant = Object.keys(variant.params).length > 0;
       try {
         const data = await apiFetch(
-          `/v1/tiktok/search/keyword?query=${encodeURIComponent(query)}&count=30`
+          `/v1/tiktok/search/keyword?query=${encodeURIComponent(query)}&count=30${variantQuery(variant)}`
         );
+        if (usingVariant) variantBreaker.record(true);
+        variantCounts[variant.name] = (variantCounts[variant.name] || 0) + 1;
         await sleep(RATE_LIMIT_MS);
 
         // API returns search_item_list, each item wrapped in aweme_info
@@ -776,6 +795,7 @@ async function phase1() {
               // video discovered after 2026-07-28.
               creator_key: deriveCreatorKey(videoUrl),
               view_count: viewCount,
+              like_count: toIntOrNull(video?.statistics?.digg_count),
               author_name:
                 video?.author?.nickname ||
                 video?.author?.unique_id ||
@@ -804,9 +824,23 @@ async function phase1() {
         }
       } catch (err) {
         recordApiFailure(err);
+        if (usingVariant) {
+          const status = Number((/\bAPI (\d{3})\b/.exec(String(err?.message)) || [])[1]) || 0;
+          const wasOpen = variantBreaker.open;
+          variantBreaker.record(false, status);
+          if (!wasOpen && variantBreaker.open) {
+            console.error(
+              `  [WARN] The first search variants were all rejected (HTTP ${status}). ` +
+              `Using the default search for the rest of this run.`
+            );
+          }
+        }
         console.warn(`    [WARN] Query failed "${query}": ${err.message}`);
       }
     }
+  }
+  if (variation !== "off") {
+    console.log(`  Variants used: ${JSON.stringify(variantCounts)} (${queryIndex + 1} queries, one call each)`);
   }
 
   // Upsert products
@@ -826,26 +860,33 @@ async function phase1() {
     else stats.phase1_products = dedupedProducts.length;
   }
 
-  // Insert videos
+  // Videos: insert the new ones, and raise the stored view/like counts of the
+  // ones we already have. The same search results that find a new video also
+  // carry today's counts for every video seen before, which used to be thrown
+  // away as duplicates, leaving each count frozen at its first sighting. No API
+  // call is made for this; see pipeline/video-freshness.js.
   if (videosToUpsert.length > 0) {
-    // Dedupe by (product_id, video_id) — the real unique key. The same video's
-    // URL differs by source (@handle vs @author_id, share params), so a
-    // video_url check misses already-stored duplicates; the extracted video_id
-    // does not.
-    const dedupedVideos = Object.values(
-      videosToUpsert.reduce((acc, v) => {
-        acc[`${v.product_id}:${v.video_id}`] = v;
-        return acc;
-      }, {})
-    );
+    let plan;
+    try {
+      const existingRows = await loadExistingVideos(
+        supabase,
+        [...new Set(videosToUpsert.map((v) => v.product_id))],
+      );
+      plan = planVideoWrites(videosToUpsert, existingRows);
+    } catch (err) {
+      // Could not read what is stored. Do NOT insert blind (it would raise
+      // unique violations row by row); skip video writes this run and say so.
+      console.error("  [ERROR] Phase 1 videos skipped, could not read existing rows:", err.message);
+      plan = { inserts: [], updates: [], unchanged: 0 };
+    }
 
     // Insert in chunks; on a unique-violation (a video_id already stored for
     // this product) retry the chunk row-by-row so the duplicate is skipped
-    // without aborting — and dropping — the chunk's genuinely-new rows. The
+    // without aborting, and dropping, the chunk's genuinely-new rows. The
     // (product_id, video_id) unique index is partial (video_id IS NOT NULL), so
     // ON CONFLICT / upsert can't target it; this mirrors the related_videos path.
-    for (let i = 0; i < dedupedVideos.length; i += 500) {
-      const chunk = dedupedVideos.slice(i, i + 500);
+    for (let i = 0; i < plan.inserts.length; i += 500) {
+      const chunk = plan.inserts.slice(i, i + 500);
       const { error } = await supabase.from("product_videos").insert(chunk);
       if (!error) { stats.phase1_videos += chunk.length; continue; }
       if (error.code === "23505") {
@@ -858,6 +899,13 @@ async function phase1() {
         console.error("  [ERROR] Videos insert:", error.message);
       }
     }
+
+    const applied = await applyVideoUpdates(supabase, plan.updates, SNAPSHOT_CONCURRENCY);
+    stats.phase1_videos_refreshed = applied.applied;
+    console.log(
+      `  Phase 1 videos: ${stats.phase1_videos} new, ${applied.applied} counts raised, ` +
+      `${plan.unchanged} unchanged` + (applied.failed ? `, ${applied.failed} update failures` : "")
+    );
   }
 
   console.log(

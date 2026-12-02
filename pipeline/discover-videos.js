@@ -13,6 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import { deriveCreatorKey } from "../shared/creator-key.js";
 import { DISCOVER_QUERIES_PER_PRODUCT } from "./call-budget.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
+import { planVideoWrites, applyVideoUpdates, extractVideoId, toCount } from "./video-freshness.js";
 
 const SCRAPECREATORS_API_KEY = process.env.SCRAPECREATORS_API_KEY;
 const SUPABASE_URL =
@@ -178,6 +179,11 @@ async function main() {
   );
 
   const allNewVideos = [];
+  // Videos this run saw again that are already stored. Their counts are fresh
+  // in the search result we already paid for, so they raise the stored counts
+  // instead of being dropped (see pipeline/video-freshness.js). No extra calls.
+  const seenAgain = [];
+  const storedRows = [];
   let queriesRun = 0;
   // Failed calls were previously swallowed with no log and no count, so a
   // credit wall was indistinguishable from "found nothing". Count them, and
@@ -191,9 +197,15 @@ async function main() {
     // Get existing video URLs for this product to avoid re-inserting
     const { data: existing } = await supabase
       .from("product_videos")
-      .select("video_url")
+      .select("id, product_id, video_id, video_url, view_count, like_count")
       .eq("product_id", product.product_id);
     const existingUrls = new Set((existing || []).map((v) => v.video_url));
+    // Same video under a different URL form (@handle vs @author_id) is still the
+    // same video: match on the numeric id too.
+    const existingVideoIds = new Set(
+      (existing || []).map((v) => v.video_id || extractVideoId(v.video_url)).filter(Boolean),
+    );
+    storedRows.push(...(existing || []));
 
     let foundForProduct = 0;
 
@@ -246,17 +258,32 @@ async function main() {
             video?.author?.unique_id || "user"
           }/video/${video?.aweme_id || video?.id}`;
 
-          if (existingUrls.has(videoUrl)) continue;
+          const videoId = String(video?.aweme_id || video?.id || "") || extractVideoId(videoUrl);
+          if (existingUrls.has(videoUrl) || (videoId && existingVideoIds.has(videoId))) {
+            seenAgain.push({
+              product_id: String(product.product_id),
+              video_id: videoId,
+              video_url: videoUrl,
+              view_count: views,
+              like_count: toCount(video?.statistics?.digg_count),
+            });
+            continue;
+          }
           existingUrls.add(videoUrl); // prevent dupes within this run
+          if (videoId) existingVideoIds.add(videoId);
 
           allNewVideos.push({
             product_id: String(product.product_id),
+            // Set on insert (it used to stay NULL, which the partial unique
+            // index ignores and which is how duplicate rows got in).
+            video_id: videoId || null,
             video_url: videoUrl,
             // Stamped at insert time — the migration's backfill ran once and
             // installed no trigger, so an unstamped row never reaches the
             // creator leaderboard (precompute-creators drops unkeyed rows).
             creator_key: deriveCreatorKey(videoUrl),
             view_count: views,
+            like_count: toCount(video?.statistics?.digg_count),
             author_name: video?.author?.nickname || null,
             author_avatar_url:
               video?.author?.avatar_medium?.url_list?.[0] || null,
@@ -306,6 +333,18 @@ async function main() {
     }
   }
 
+  // Raise stored counts for videos seen again (monotonic, no API calls).
+  let countsRaised = 0;
+  if (seenAgain.length) {
+    const plan = planVideoWrites(seenAgain, storedRows);
+    const applied = await applyVideoUpdates(supabase, plan.updates);
+    countsRaised = applied.applied;
+    console.log(
+      `  Counts raised on already-stored videos: ${applied.applied} ` +
+      `(${plan.unchanged} unchanged` + (applied.failed ? `, ${applied.failed} failed` : "") + ")"
+    );
+  }
+
   // Optional thumbnail refresh via TikTok oEmbed. OFF by default: oEmbed calls
   // are slow/unreliable and previously ran with no timeout on every video,
   // stalling the job for hours. When enabled, it is hard-bounded by a
@@ -351,6 +390,7 @@ async function main() {
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
   console.log(`\n=== SUMMARY ===`);
   console.log(`  New videos inserted: ${inserted}`);
+  console.log(`  Stored counts raised: ${countsRaised}`);
   console.log(`  Thumbnails updated:  ${updated}`);
   console.log(`  API queries run:     ${queriesRun}`);
   console.log(`  API failures:        ${apiFailures} (402 / credit wall: ${credit402})`);

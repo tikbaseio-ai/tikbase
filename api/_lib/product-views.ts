@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { loadTrends } from './trend-store.js';
 import { applyPreset, type PresetId, type PoolRow } from './presets.js';
 import type { Trend, TrendRange } from './trend-math.js';
+import { reconcileWindows } from './window-sanity.js';
 
 /** The stored payload each preset is drawn from. Fixed at 30 days so the
  *  revenue, creator and intensity columns all describe the same window. */
@@ -70,7 +71,8 @@ export async function loadPool(
     for (const d of wanted) {
       windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;
     }
-    return { ...r, windows } as ViewRow;
+    // Same consistency rules as /api/top-products (see window-sanity.ts).
+    return { ...r, windows: reconcileWindows(windows, Number(r?.sold_count) || null) } as ViewRow;
   });
 }
 

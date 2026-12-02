@@ -2001,7 +2001,10 @@ if (process.argv.includes("--phase3-only")) {
       return;
     }
     await phase3(n);
-    process.exit(stats.api_402 > 0 ? 1 : 0);
+    // process.exit(0) would override the process.exitCode = 1 that phase3 sets
+    // when it reads no sales, so the scoped test run would report success on
+    // exactly the failure it exists to catch. Honour exitCode here.
+    process.exit(stats.api_402 > 0 || process.exitCode ? 1 : 0);
   })().catch((err) => { console.error("Fatal error:", err); process.exit(1); });
 } else {
   main().catch((err) => {

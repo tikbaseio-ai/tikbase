@@ -12,6 +12,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { resolveTier as resolveSharedTier } from './_lib/resolve-tier.js';
 import { createClient } from '@supabase/supabase-js';
+import { emptyKalodata, kalodataEnabled, loadKalodata } from './_lib/kalodata-store.js';
+import { annotateCreators } from './_lib/kalodata-gap-fill.js';
 
 interface CachedResult {
   creators: any[];
@@ -140,8 +142,18 @@ export default async function handler(
     // callers. 'private' keeps it browser-only; creator_rankings keeps it fast.
     res.setHeader('Cache-Control', 'private, max-age=300');
 
+    // Gap-fill only: followers, and GMV where our modelled figure is 0. Returns
+    // the same rows untouched when kalodata_cache is empty or display is off.
+    let kalo = emptyKalodata();
+    try {
+      if (kalodataEnabled()) kalo = await loadKalodata(getAdminClient());
+    } catch (err: any) {
+      console.warn('top-creators: kalodata gap-fill skipped:', err?.message);
+    }
+    const pageRows = annotateCreators(creators.slice(offset, offset + limit), kalo.creators);
+
     return res.json({
-      creators: creators.slice(offset, offset + limit),
+      creators: pageRows,
       total: creators.length, // honest servable count even when the page is truncated
       creatorCount,           // true number ranked, >= total
       page,

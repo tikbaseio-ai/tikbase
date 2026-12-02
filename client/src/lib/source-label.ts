@@ -1,0 +1,76 @@
+// Where a number came from, in the three words the UI uses for it.
+//
+//   Measured          a real snapshot delta or a stored value
+//   Modeled           our own estimate from views and the revenue model
+//   Kalodata estimate a third party's modelled figure, shown ONLY where we have
+//                     none of our own (api/_lib/kalodata-gap-fill.ts decides that)
+//
+// Pure, so the choice is testable without rendering anything.
+
+export type SourceKind = 'measured' | 'modeled' | 'kalodata';
+
+export const SOURCE_LABEL: Record<SourceKind, string> = {
+  measured: 'Measured',
+  modeled: 'Modeled',
+  kalodata: 'Kalodata estimate',
+};
+
+/** A Kalodata figure as /api/product-trends, /api/product-detail and /api/top-creators send it. */
+export interface KalodataFigure {
+  value: number;
+  /** Kalodata's own rounded text, e.g. ">999.9%". */
+  text: string | null;
+  /** The figure is a floor (">999.9%"), not a measurement. */
+  capped?: boolean;
+  source: 'kalodata';
+  url: string;
+  /** Date of the CSV it came from, YYYY-MM-DD. */
+  asOf: string;
+  /** Normalised window, e.g. last_30d. */
+  window: string;
+}
+
+/**
+ * Which label a figure gets. A figure that came from Kalodata is always
+ * "kalodata", whatever else is true. Otherwise it is "measured" only when the
+ * caller says a real delta backs it, and "modeled" in every other case,
+ * including when that is unknown: an unlabelled guess must not read as measured.
+ */
+export function sourceKind(i: { fromKalodata?: boolean; hasRealDelta?: boolean | null }): SourceKind {
+  if (i.fromKalodata) return 'kalodata';
+  return i.hasRealDelta === true ? 'measured' : 'modeled';
+}
+
+/** Only link out to Kalodata itself, over https. Anything else is not rendered as a link. */
+export function safeKalodataUrl(url: string | null | undefined): string | null {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === 'https:' && (u.hostname === 'www.kalodata.com' || u.hostname === 'kalodata.com')
+      ? u.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "last_30d" -> "last 30 days". */
+export function windowLabel(window: string): string {
+  const m = /^last_(\d+)d$/.exec(window);
+  return m ? `last ${m[1]} days` : window.replace(/_/g, ' ');
+}
+
+/** Hover text for a Kalodata figure: whose estimate, what window, which file. */
+export function kalodataNote(f: KalodataFigure): string {
+  return (
+    `Kalodata estimate for the ${windowLabel(f.window)}, from their list of ${f.asOf}. ` +
+    'It is Kalodata\u2019s own modelled figure, not measured by TikBase, and is shown only because we have no figure of our own for this.' +
+    (f.capped ? ' Kalodata caps this value, so the real figure is at least this high.' : '')
+  );
+}
+
+/** "20%" from a fraction, or Kalodata's own text when it has one. */
+export function formatKalodataPercent(f: KalodataFigure): string {
+  if (f.text) return f.text;
+  const p = Math.round(f.value * 1000) / 10;
+  return `${p > 0 && f.capped ? '>' : ''}${p}%`;
+}

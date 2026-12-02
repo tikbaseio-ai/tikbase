@@ -9,6 +9,7 @@ import { formatMoney } from '@/lib/format';
 import { formatCompactNumber } from '@/lib/estimates';
 import { productDetailPath } from '@/components/ProductSearch';
 import type { ProductTrend, TrendRange } from '@/lib/trends';
+import type { KalodataFigure } from '@/lib/source-label';
 
 export interface CardWindow {
   revenue: number;
@@ -42,6 +43,7 @@ export function ProductCard({
   onToggleSave,
   isPaid,
   trend,
+  kalodataGrowth,
   trendLoading = false,
   trendRange,
   onLockedGrowth,
@@ -53,6 +55,7 @@ export function ProductCard({
   onToggleSave: () => void;
   isPaid: boolean;
   trend?: ProductTrend;
+  kalodataGrowth?: KalodataFigure;
   trendLoading?: boolean;
   trendRange: TrendRange;
   onLockedGrowth: () => void;
@@ -147,7 +150,7 @@ export function ProductCard({
             ) : trendLoading && !trend ? (
               <span className="inline-block h-6 w-14 rounded-full bg-muted shimmer" aria-hidden="true" />
             ) : (
-              <GrowthCell trend={trend} range={trendRange} />
+              <GrowthCell trend={trend} range={trendRange} kalodata={kalodataGrowth} />
             )}
           </div>
         </div>

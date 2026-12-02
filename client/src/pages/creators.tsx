@@ -14,6 +14,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { LoadFailed } from '@/components/LoadFailed';
 import { PageHeader } from '@/components/PageHeader';
 import { formatMoney } from '@/lib/format';
+import { SourceTag } from '@/components/SourceTag';
+import { kalodataNote, sourceKind, type KalodataFigure } from '@/lib/source-label';
 import { FilterSheet, FilterField, Segmented } from '@/components/FilterSheet';
 
 interface CreatorMetrics {
@@ -40,6 +42,8 @@ interface Creator {
   author_id: string | null;
   metrics: CreatorMetrics;
   topProducts: CreatorTopProduct[];
+  /** Kalodata figures for fields we have none of. Absent unless there is one. */
+  kalodata?: { followers?: KalodataFigure; gmv?: KalodataFigure };
 }
 
 // Only the two windows precompute-creators.ts writes.
@@ -146,14 +150,30 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
           {/* Numeric-key creators have no handle: show the display name only
               rather than inventing an @id label. */}
           {c.handle && <p className="truncate font-mono text-xs text-muted-foreground">@{c.handle}</p>}
+          {/* We hold no follower counts, so this only ever comes from Kalodata. */}
+          {c.kalodata?.followers && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground" data-testid="creator-followers">
+              <span className="font-mono">{c.kalodata.followers.text ?? formatViews(c.kalodata.followers.value)} followers</span>
+              <SourceTag kind="kalodata" url={c.kalodata.followers.url} title={kalodataNote(c.kalodata.followers)} />
+            </p>
+          )}
         </div>
         <div className="flex-shrink-0 text-right">
           {hasGmv ? (
             <p className="font-mono text-2xl font-bold leading-none tracking-[-0.03em] text-foreground">{formatMoney(c.metrics.attributedGmv)}</p>
+          ) : c.kalodata?.gmv ? (
+            <p className="font-mono text-2xl font-bold leading-none tracking-[-0.03em] text-foreground">{formatMoney(c.kalodata.gmv.value)}</p>
           ) : (
             <NA reason="This creator promotes products we do not rank, so there is no modeled figure." />
           )}
-          <p className="mt-1 text-[11px] text-muted-foreground">Est. GMV, modeled</p>
+          <p className="mt-1 flex flex-wrap items-center justify-end gap-x-1.5 text-[11px] text-muted-foreground">
+            <span>Est. GMV</span>
+            {hasGmv ? (
+              <SourceTag kind={sourceKind({ hasRealDelta: c.metrics.gmvConfidence >= 1 })} />
+            ) : c.kalodata?.gmv ? (
+              <SourceTag kind="kalodata" url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
+            ) : null}
+          </p>
         </div>
       </div>
 

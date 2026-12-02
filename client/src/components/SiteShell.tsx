@@ -14,7 +14,7 @@ export function SiteFooter({ showFreshness = true }: { showFreshness?: boolean }
     <footer className="border-t border-border/70 bg-background">
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 py-10 md:flex-row">
         <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
-          <LogoMark className="h-6 w-6 text-[10px] rounded-[7px]" />
+          <LogoMark className="h-6 w-6 rounded-[7px]" />
           <span>&copy; 2026 TikBase</span>
         </div>
         <nav aria-label="Legal" className="flex items-center gap-1 text-sm">
@@ -49,7 +49,7 @@ export function LegalPage({
       <header className="glass glass-hairline sticky top-0 z-40 border-b">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5 no-underline">
-            <LogoMark className="h-7 w-7 text-xs" />
+            <LogoMark className="h-7 w-7" />
             <span className="text-[17px] font-semibold tracking-tight text-foreground">TikBase</span>
           </Link>
           <Link href="/login" className="inline-flex min-h-11 items-center px-2 text-sm text-muted-foreground no-underline hover:text-foreground">

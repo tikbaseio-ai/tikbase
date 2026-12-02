@@ -31,11 +31,19 @@ export function isNavActive(location: string, path: string): boolean {
   return location === path;
 }
 
-export function LogoMark({ className = 'h-8 w-8 text-[13px]' }: { className?: string }) {
+export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
+  // The final mark: white figure on black, a raster tile (public/logo-mark.png).
+  // The hairline ring keeps the black tile readable on the dark background.
   return (
-    <div className={`flex items-center justify-center rounded-[10px] bg-primary font-bold tracking-tight text-primary-foreground shadow-soft ${className}`}>
-      TB
-    </div>
+    <img
+      src="/logo-mark.png"
+      alt=""
+      width={96}
+      height={96}
+      decoding="async"
+      draggable={false}
+      className={`block flex-shrink-0 rounded-[10px] bg-black ring-1 ring-inset ring-white/10 shadow-soft ${className}`}
+    />
   );
 }
 

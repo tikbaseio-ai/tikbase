@@ -12,7 +12,7 @@ function scrollTo(id: string) {
 
 const CATEGORY_COUNT = NICHES_NO_ALL.length;
 
-/** Screens are real renders of the app against sample data; the caption says so. */
+/** Screens are real captures of the app showing real TikTok Shop data (photos, covers and avatars come through /api/thumb and /api/avatar); the caption says so. */
 function Shot({ src, alt, w, h, className = '', priority = false, zoomPhone = true }: { src: string; alt: string; w: number; h: number; className?: string; priority?: boolean; zoomPhone?: boolean }) {
   return (
     <div className={`overflow-hidden rounded-2xl border border-border/80 bg-card shadow-float md:rounded-3xl ${className}`}>
@@ -129,10 +129,10 @@ export default function LandingPage() {
             </motion.div>
             <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} transition={{ ...SPRING_SOFT, delay: 0.3 }} className="relative mt-14 w-full max-w-5xl md:mt-20">
               <div className="absolute -inset-x-10 -bottom-10 top-10 -z-10 rounded-full bg-primary/15 blur-[100px]" aria-hidden="true" />
-              <Shot src="/marketing/hero-products.webp" alt="The TikBase Top Products grid: large product photos with price, sales this week and a growth chip" w={1600} h={1069} priority zoomPhone={false} className="hidden md:block" />
-              <Shot src="/marketing/phone-products.webp" alt="TikBase on a phone: two columns of product cards with price and sales this week" w={780} h={1200} priority zoomPhone={false} className="mx-auto w-[78%] max-w-[300px] md:hidden" />
+              <Shot src="/marketing/hero.webp" alt="The TikBase Top Videos wall: real video covers with view counts and creator avatars" w={1800} h={1398} priority zoomPhone={false} className="hidden md:block" />
+              <Shot src="/marketing/phone-hero.webp" alt="TikBase on a phone: a two-column wall of real video covers with views and creators" w={780} h={1400} priority zoomPhone={false} className="mx-auto w-[78%] max-w-[300px] md:hidden" />
             </motion.div>
-            <p className="mt-4 text-xs text-muted-foreground">Screens in this page show sample data.</p>
+            <p className="mt-4 text-xs text-muted-foreground">Screens show real TikTok Shop data from TikBase, captured December 2026.</p>
           </div>
         </section>
 
@@ -167,7 +167,7 @@ export default function LandingPage() {
           title="Every product, as a picture first."
           body="A clean grid of what is selling, with the price, this week's sales and the growth trend on every card. Switch to the table when you want every column."
           bullets={['Sales this week and this month on every card', 'Opportunity badges: proven demand, few creators', `${CATEGORY_COUNT} categories as one swipe of chips`]}
-          shot={<Shot src="/marketing/products.webp" alt="Product grid with category chips, sort menu and sales figures" w={1400} h={1000} />}
+          shot={<Shot src="/marketing/products.webp" alt="A grid of real product photos with price, sales this week and a trend chip" w={1600} h={970} />}
         />
         <div className="bg-secondary/50">
           <Feature
@@ -176,7 +176,7 @@ export default function LandingPage() {
             title="The videos doing the work."
             body="A tall, TikTok-style wall of the most-viewed videos selling a product, with views and views per day on the cover. Tap one for the creator and the product behind it."
             bullets={['Ranked by views, with views per day when available', 'Open any video for the creator and product', 'Save the ones worth copying']}
-            shot={<Shot src="/marketing/videos.webp" alt="A wall of vertical video covers with view counts" w={1400} h={1000} />}
+            shot={<Shot src="/marketing/videos.webp" alt="A wall of real vertical video covers with view counts and creator avatars" w={1600} h={969} />}
           />
         </div>
         <Feature
@@ -184,7 +184,7 @@ export default function LandingPage() {
           title="One product, the whole story."
           body="A big photo, the price, the numbers that matter, a daily sales chart, who is promoting it and the videos that are working."
           bullets={['Estimated 30-day sales, labeled measured or modeled', 'Daily units sold chart and growth against the prior period', 'Top creators and top videos for the product']}
-          shot={<Shot src="/marketing/product-detail.webp" alt="A product page with a large photo, price, key stats and a daily sales chart" w={1400} h={1000} />}
+          shot={<Shot src="/marketing/product-detail.webp" alt="A product page with a large real product photo, price, total sold and rating" w={1600} h={845} />}
         />
         <div className="bg-secondary/50">
           <Feature
@@ -193,7 +193,7 @@ export default function LandingPage() {
             title="Know who moves what."
             body="A leaderboard of creators ranked by modeled sales influence, with the products they promote shown as pictures. It is an attribution model, and the app says so."
             bullets={['Modeled GMV with a measured-share indicator', 'The products each creator promotes, at a glance', 'Open any creator for their products and top videos']}
-            shot={<Shot src="/marketing/creators.webp" alt="Creator leaderboard cards with modeled sales and product thumbnails" w={1400} h={1000} />}
+            shot={<Shot src="/marketing/creators.webp" alt="Creator leaderboard cards with real avatars, modeled sales and product thumbnails" w={1600} h={770} />}
           />
         </div>
         <section className="px-6 py-16 md:py-28">
@@ -209,8 +209,8 @@ export default function LandingPage() {
               </ul>
             </Reveal>
             <Reveal delay={0.08} y={28} className="flex justify-center gap-4 md:gap-6">
-              <Shot src="/marketing/phone-products.webp" alt="TikBase on a phone: product cards in two columns with a tab bar" w={780} h={1200} zoomPhone={false} className="w-[46%] max-w-[260px]" />
-              <Shot src="/marketing/phone-videos.webp" alt="TikBase on a phone: vertical video covers" w={780} h={1200} zoomPhone={false} className="mt-10 w-[46%] max-w-[260px]" />
+              <Shot src="/marketing/phone-products.webp" alt="TikBase on a phone: real product photos in two columns with a tab bar" w={780} h={1400} zoomPhone={false} className="w-[46%] max-w-[260px]" />
+              <Shot src="/marketing/phone-videos.webp" alt="TikBase on a phone: real vertical video covers" w={780} h={1400} zoomPhone={false} className="mt-10 w-[46%] max-w-[260px]" />
             </Reveal>
           </div>
         </section>

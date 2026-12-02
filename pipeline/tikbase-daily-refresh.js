@@ -24,6 +24,14 @@ import {
   PHASE4_MAX_LOOKUPS,
 } from "./call-budget.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
+import {
+  mergeCandidates,
+  planProductRows,
+  loadExistingProducts,
+  upsertProductRows,
+  splitRotation,
+  soldCountFills,
+} from "./product-merge.js";
 import { readFileSync, writeFileSync, existsSync } from "fs";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
@@ -162,6 +170,7 @@ const stats = {
   phase2_birth_snapshots: 0,
   phase3_snapshots: 0,
   phase3_rotation_advanced: 0,
+  phase3_null_sold_filled: 0,
   // null, not 0: "not measured" and "measured at zero" are different facts,
   // and printing the second when the first is true is what hid a broken
   // monitor for three nights.
@@ -809,21 +818,31 @@ async function phase1() {
     }
   }
 
-  // Upsert products
+  // Upsert products. Never blank a stored value, never replace a real title or
+  // image with a video label or cover, never flip a stored niche. The rules and
+  // the reasons are in pipeline/product-merge.js.
   if (productsToUpsert.length > 0) {
-    // Dedupe by product_id
-    const dedupedProducts = Object.values(
-      productsToUpsert.reduce((acc, p) => {
-        acc[p.product_id] = { ...acc[p.product_id], ...p, updated_at: new Date().toISOString() };
-        return acc;
-      }, {})
-    );
-
-    const { error } = await supabase
-      .from("products")
-      .upsert(dedupedProducts, { onConflict: "product_id", ignoreDuplicates: false });
-    if (error) console.error("  [ERROR] Products upsert:", error.message);
-    else stats.phase1_products = dedupedProducts.length;
+    const now = new Date().toISOString();
+    const merged = mergeCandidates(productsToUpsert.map((p) => ({ ...p, updated_at: now })));
+    let existing = null;
+    try {
+      existing = await loadExistingProducts(supabase, merged.map((p) => p.product_id));
+    } catch (err) {
+      // Without the stored rows the protections cannot be applied, and writing
+      // anyway is the overwrite this guards against. Skip the write; the next
+      // run sees the same products again.
+      console.error("  [ERROR] Phase 1 products skipped, could not read stored rows:", err.message);
+    }
+    if (existing) {
+      const plan = planProductRows(merged, existing, "video");
+      const res = await upsertProductRows(supabase, plan.rows, "Products");
+      stats.phase1_products = res.written;
+      console.log(
+        `  Phase 1 products: ${res.written} written | kept stored niche over ${plan.protectedNiche} | ` +
+        `kept stored title/image/url over ${plan.protectedProvisional} | ` +
+        `skipped for no title or niche: ${plan.skippedNoRequired}`
+      );
+    }
   }
 
   // Insert videos
@@ -941,34 +960,40 @@ async function phase2() {
   }
 
   if (productsToUpsert.length > 0) {
-    const dedupedProducts = Object.values(
-      productsToUpsert.reduce((acc, p) => {
-        acc[p.product_id] = { ...acc[p.product_id], ...p };
-        return acc;
-      }, {})
-    );
+    // One row per product. A later null never replaces an earlier real value and
+    // the first niche wins (pipeline/product-merge.js).
+    const dedupedProducts = mergeCandidates(productsToUpsert);
 
-    // Identify the genuinely-new ones BEFORE the upsert, so they can be given a
-    // birth snapshot below.
-    const newIds = await findNewProductIds(dedupedProducts.map((p) => p.product_id));
-
-    for (let i = 0; i < dedupedProducts.length; i += 500) {
-      const chunk = dedupedProducts.slice(i, i + 500);
-      const { error } = await supabase
-        .from("products")
-        .upsert(chunk, { onConflict: "product_id", ignoreDuplicates: false });
-      if (error) console.error("  [ERROR] Shop products upsert:", error.message);
-      else stats.phase2_products += chunk.length;
+    // The stored rows: they tell us which products are new (for birth
+    // snapshots) and what must be protected from this run's values.
+    let existing = null;
+    try {
+      existing = await loadExistingProducts(supabase, dedupedProducts.map((p) => p.product_id));
+    } catch (err) {
+      console.error("  [ERROR] Phase 2 products skipped, could not read stored rows:", err.message);
     }
 
-    if (newIds.size) {
-      stats.phase2_birth_snapshots = await seedBirthSnapshots(
-        dedupedProducts.filter((p) => newIds.has(p.product_id))
+    if (existing) {
+      const newIds = new Set(
+        dedupedProducts.map((p) => p.product_id).filter((id) => !existing.has(id))
       );
+      const plan = planProductRows(dedupedProducts, existing, "shop");
+      const res = await upsertProductRows(supabase, plan.rows, "Shop products");
+      stats.phase2_products += res.written;
       console.log(
-        `  Phase 2 birth snapshots: ${stats.phase2_birth_snapshots} seeded ` +
-        `(of ${newIds.size} new products; the rest had no sold_count)`
+        `  Phase 2 products: ${res.written} written | kept stored niche over ${plan.protectedNiche} | ` +
+        `skipped for no title or niche: ${plan.skippedNoRequired}`
       );
+
+      if (newIds.size) {
+        stats.phase2_birth_snapshots = await seedBirthSnapshots(
+          dedupedProducts.filter((p) => newIds.has(p.product_id))
+        );
+        console.log(
+          `  Phase 2 birth snapshots: ${stats.phase2_birth_snapshots} seeded ` +
+          `(of ${newIds.size} new products; the rest had no sold_count)`
+        );
+      }
     }
   }
 
@@ -1171,13 +1196,16 @@ async function upsertRelatedVideos(relatedByProduct) {
 // and without a stable secondary sort the paginated reads can return an
 // arbitrary slice of that tie each run, starving the rest of the group.
 // Returns { ids, error } — the caller decides whether a failure is fatal.
-async function fetchEligible({ column, ascending, nullsFirst, limit, label }) {
+async function fetchEligible({ column, ascending, nullsFirst, limit, label, nullSold = false }) {
   const ids = [];
   for (let from = 0; ids.length < limit; from += 1000) {
-    const { data, error } = await supabase
+    // nullSold: products found through videos, which carry no sold_count until a
+    // snapshot gives them one. Everything else needs a positive count.
+    let q = supabase
       .from("products")
-      .select("product_id")
-      .gt("sold_count", 0)
+      .select("product_id");
+    q = nullSold ? q.is("sold_count", null) : q.gt("sold_count", 0);
+    const { data, error } = await q
       .or("price_unavailable.is.null,price_unavailable.eq.false")
       .order(column, { ascending, nullsFirst })
       .order("product_id", { ascending: true })
@@ -1350,16 +1378,46 @@ async function phase3(limitOverride) {
     label: "hot",
   });
 
+  // Tier 1b: products found through videos, which have no sold_count yet.
+  // Phase 1 stores them with sold_count NULL and the tiers below need a
+  // positive count, so they were never snapshotted and never ranked, along with
+  // their videos. A capped slice of the ROTATION budget (not on top of it) goes
+  // to them, oldest cursor first; the fetch gives them a real sold_count (see
+  // the fill after the snapshots land). Slots it does not use go back to
+  // rotation, so the number of product fetches, and the credits, are unchanged.
+  const split = splitRotation({
+    hardCap,
+    rotationLimit,
+    limitRaw: process.env.SNAPSHOT_NULL_SOLD_LIMIT,
+  });
+  let nullTier = { ids: [], error: null };
+  if (split.nullLimit > 0) {
+    nullTier = await fetchEligible({
+      column: "last_snapshot_date",
+      ascending: true,
+      nullsFirst: true,
+      limit: split.nullLimit,
+      label: "video-found (no sold_count)",
+      nullSold: true,
+    });
+    if (nullTier.error) {
+      console.error("  [WARN] video-found tier unavailable this run; its slots go to rotation");
+      nullTier = { ids: [], error: null };
+    }
+  }
+  const nullSoldIds = new Set(nullTier.ids.map(String));
+  const rotationSlots = rotationLimit - nullTier.ids.length;
+
   // Tier 2 — rotation: least-recently-snapshotted first, NULLs (never
   // snapshotted) ahead of everything else, so the backlog drains before the
   // already-covered products are revisited.
   let rotation = { ids: [], error: null };
-  if (rotationLimit > 0) {
+  if (rotationSlots > 0) {
     rotation = await fetchEligible({
       column: "last_snapshot_date",
       ascending: true,
       nullsFirst: true,
-      limit: rotationLimit,
+      limit: rotationSlots,
       label: "rotation",
     });
   }
@@ -1371,7 +1429,7 @@ async function phase3(limitOverride) {
   let degraded = false;
   if (rotation.error) {
     degraded = true;
-    const fallbackLimit = rotationLimit || SNAPSHOT_ROTATION_LIMIT;
+    const fallbackLimit = Math.max(0, (rotationLimit || SNAPSHOT_ROTATION_LIMIT) - nullTier.ids.length);
     console.error(
       `\n  ${"!".repeat(60)}\n` +
       `  ROTATION TIER UNAVAILABLE — products.last_snapshot_date is not queryable.\n` +
@@ -1396,17 +1454,18 @@ async function phase3(limitOverride) {
   // rotation, which drives the overlap toward zero on its own.
   const seen = new Set();
   const trackedSet = [];
-  for (const id of [...hot.ids, ...rotation.ids]) {
+  for (const id of [...hot.ids, ...nullTier.ids, ...rotation.ids]) {
     if (seen.has(id)) continue;
     seen.add(id);
     trackedSet.push(id);
     if (hardCap && trackedSet.length >= hardCap) break;
   }
 
-  const overlap = hot.ids.length + rotation.ids.length - trackedSet.length;
+  const overlap = hot.ids.length + nullTier.ids.length + rotation.ids.length - trackedSet.length;
   console.log(
     `  Tracked set: ${trackedSet.length} products (` +
     `${hot.ids.length} hot by sold_count + ` +
+    `${nullTier.ids.length} video-found without sold_count + ` +
     `${rotation.ids.length} ${degraded ? "FALLBACK top-by-sold" : "rotation by oldest snapshot"}, ` +
     `${overlap} overlap) | concurrency ${SNAPSHOT_CONCURRENCY}`
   );
@@ -1500,6 +1559,38 @@ async function phase3(limitOverride) {
     }
     stats.phase3_rotation_advanced = advanced;
     console.log(`  Rotation cursor advanced for ${advanced} products`);
+  }
+
+  // Video-found products that now have a real reading get it as their
+  // products.sold_count, so they enter the normal tiers and the rankings. Only a
+  // positive reading, and only where the stored value is still NULL: this never
+  // overwrites a count. (A product that answered with no usable count keeps
+  // NULL, its cursor has advanced, and it moves to the back of its own tier.)
+  if (nullSoldIds.size && written.length) {
+    const writtenSet = new Set(written);
+    const fills = soldCountFills(
+      snapshots.filter((sn) => writtenSet.has(String(sn.product_id))),
+      nullSoldIds,
+    );
+    let filled = 0;
+    await snapshotPool(fills, SNAPSHOT_CONCURRENCY, async (f) => {
+      const { error } = await supabase
+        .from("products")
+        .update({ sold_count: f.sold_count })
+        .eq("product_id", f.product_id)
+        .is("sold_count", null);
+      if (error) { console.error("  [WARN] sold_count fill failed:", error.message); return; }
+      filled++;
+      if (f.sale_price != null) {
+        await supabase
+          .from("products")
+          .update({ sale_price: f.sale_price })
+          .eq("product_id", f.product_id)
+          .is("sale_price", null);
+      }
+    });
+    stats.phase3_null_sold_filled = filled;
+    console.log(`  Video-found products given a sold_count: ${filled} of ${nullSoldIds.size} tried`);
   }
 
   // Mark permanently-unavailable products — but only on the SECOND consecutive

@@ -14,8 +14,9 @@ import { createClient } from '@supabase/supabase-js';
 import { resolveTier } from './_lib/resolve-tier.js';
 import { loadTrends } from './_lib/trend-store.js';
 import { parseRange } from './_lib/trend-math.js';
-import { loadKalodata } from './_lib/kalodata-store.js';
-import { fillProduct, type KalodataFigure } from './_lib/kalodata-gap-fill.js';
+import { kalodataPrimary, loadKalodata } from './_lib/kalodata-store.js';
+import type { KalodataFigure } from './_lib/kalodata-gap-fill.js';
+import { blendProduct, type PrimaryFigure } from './_lib/kalodata-primary.js';
 
 const MAX_IDS = 100;
 
@@ -60,15 +61,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         points: detail ? t.points : t.points.map((p) => ({ d: p.d, u: p.u })),
       };
     }
-    // Gap-fill only. Kalodata's growth is revenue growth over its last 30 days,
-    // so it can stand in for a missing 30-day growth and for nothing else. A
-    // product we hold a growth for is skipped, and with kalodata_cache empty (or
+    // Kalodata's growth is revenue growth over its last 30 days, so it can stand in
+    // for a 30-day growth and for nothing else. Default (gap mode): only for a
+    // product we hold no growth for. With KALODATA_PRIMARY=on it leads for every
+    // product Kalodata covers and our own growth, when we have one, rides along as
+    // `ours`. Either way nothing is averaged, and with kalodata_cache empty (or
     // KALODATA_DISPLAY off) `kalodata` is not in the response at all.
-    const kalodata: Record<string, { growth: KalodataFigure }> = {};
+    const kalodata: Record<string, { growth: KalodataFigure | PrimaryFigure }> = {};
     if (range === 30) {
       const kalo = await loadKalodata(supabase);
+      const mode = kalodataPrimary() ? 'primary' : 'gap';
       for (const id of ids) {
-        const f = fillProduct({ growth: trends.get(id)?.growth ?? null }, kalo.products.get(id));
+        const f = blendProduct({ growth: trends.get(id)?.growth ?? null }, kalo.products.get(id), mode);
         if (f.growth) kalodata[id] = { growth: f.growth };
       }
     }

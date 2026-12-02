@@ -11,9 +11,11 @@ import { EmptyState } from '@/components/EmptyState';
 import { SaveButton } from '@/components/SaveButton';
 import { useBookmarks } from '@/lib/bookmarks';
 import { formatMoney } from '@/lib/format';
+import { formatGrowth } from '@/lib/trends';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { SourceTag } from '@/components/SourceTag';
-import { formatKalodataPercent, kalodataNote, sourceKind, type KalodataFigure } from '@/lib/source-label';
+import { OursLine } from '@/components/OursLine';
+import { formatKalodataPercent, kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { ScriptButton } from '@/components/ScriptPanel';
@@ -76,7 +78,7 @@ interface DetailData {
   totals: { videos: number; creators: number; views: number };
   gmv?: { estRevenue: number; hasRealDelta: boolean; days: number };
   /** Kalodata figures for fields we have none of. Paid only, absent unless there is one. */
-  kalodata?: { commission_rate?: KalodataFigure; growth?: KalodataFigure };
+  kalodata?: { commission_rate?: KalodataFigure; growth?: KalodataFigure; revenue?: KalodataFigure; units?: KalodataFigure };
   videos: ProductVideoRow[];
   creators: ProductCreatorRow[] | null;
   creatorsTotal: number;
@@ -304,7 +306,15 @@ export default function ProductDetailPage() {
                 </InfoTip>
               }
             >
-              {data.gmv && data.gmv.estRevenue > 0 ? (
+              {data.kalodata?.revenue?.primary ? (
+                <>
+                  <span data-testid="gmv-kalodata-primary">{formatMoney(data.kalodata.revenue.value)}</span>
+                  <div className="mt-2 font-sans"><SourceTag kind="kalodata" url={data.kalodata.revenue.url} title={kalodataNote(data.kalodata.revenue)} /></div>
+                  {showsOurs(data.kalodata.revenue) && (
+                    <div className="mt-1 font-sans"><OursLine ours={data.kalodata.revenue.ours} format={formatMoney} /></div>
+                  )}
+                </>
+              ) : data.gmv && data.gmv.estRevenue > 0 ? (
                 <>
                   {formatMoney(data.gmv.estRevenue)}
                   <div className="mt-2 font-sans"><SourceTag kind={sourceKind({ hasRealDelta: data.gmv.hasRealDelta })} /></div>
@@ -335,7 +345,7 @@ export default function ProductDetailPage() {
 
           {/* Fields we hold no figure for, filled from Kalodata and labelled as
               theirs. Absent entirely when there is nothing to fill. */}
-          {data.kalodata && (data.kalodata.commission_rate || data.kalodata.growth) && (
+          {data.kalodata && (data.kalodata.commission_rate || data.kalodata.growth || data.kalodata.units) && (
             <div className="-mt-6 mb-12" data-testid="product-kalodata">
               <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
                 {data.kalodata.commission_rate && (
@@ -344,6 +354,20 @@ export default function ProductDetailPage() {
                     <div className="mt-2 font-sans">
                       <SourceTag kind="kalodata" url={data.kalodata.commission_rate.url} title={kalodataNote(data.kalodata.commission_rate)} />
                     </div>
+                    {showsOurs(data.kalodata.commission_rate) && (
+                      <div className="mt-1 font-sans"><OursLine ours={data.kalodata.commission_rate.ours} format={(n) => `${Math.round(n * 1000) / 10}%`} /></div>
+                    )}
+                  </StatTile>
+                )}
+                {data.kalodata.units && (
+                  <StatTile label="Units sold, 30d" icon={<BadgeDollarSign size={13} />}>
+                    {compact(data.kalodata.units.value)}
+                    <div className="mt-2 font-sans">
+                      <SourceTag kind="kalodata" url={data.kalodata.units.url} title={kalodataNote(data.kalodata.units)} />
+                    </div>
+                    {showsOurs(data.kalodata.units) && (
+                      <div className="mt-1 font-sans"><OursLine ours={data.kalodata.units.ours} format={compact} /></div>
+                    )}
                   </StatTile>
                 )}
                 {data.kalodata.growth && (
@@ -353,6 +377,9 @@ export default function ProductDetailPage() {
                     <div className="mt-2 font-sans">
                       <SourceTag kind="kalodata" url={data.kalodata.growth.url} title={kalodataNote(data.kalodata.growth)} />
                     </div>
+                    {showsOurs(data.kalodata.growth) && (
+                      <div className="mt-1 font-sans"><OursLine ours={data.kalodata.growth.ours} format={formatGrowth} /></div>
+                    )}
                   </StatTile>
                 )}
               </div>

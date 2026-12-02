@@ -28,6 +28,10 @@ export interface KalodataFigure {
   asOf: string;
   /** Normalised window, e.g. last_30d. */
   window: string;
+  /** Kalodata-first mode: this figure is the headline, not a gap fill. */
+  primary?: boolean;
+  /** Kalodata-first mode only: our own figure for the same field, shown as the secondary line. */
+  ours?: { value: number; kind: 'measured' | 'modeled' };
 }
 
 /**
@@ -63,9 +67,18 @@ export function windowLabel(window: string): string {
 export function kalodataNote(f: KalodataFigure): string {
   return (
     `Kalodata estimate for the ${windowLabel(f.window)}, from their list of ${f.asOf}. ` +
-    'It is Kalodata\u2019s own modelled figure, not measured by TikBase, and is shown only because we have no figure of our own for this.' +
+    'It is Kalodata\u2019s own modelled figure, not measured by TikBase, and ' +
+    (f.primary
+      ? 'is shown first because Kalodata\u2019s coverage of this field is more complete than ours.' +
+        (f.ours ? ' Our own figure is shown below it, separately.' : ' We have no figure of our own for it.')
+      : 'is shown only because we have no figure of our own for this.') +
     (f.capped ? ' Kalodata caps this value, so the real figure is at least this high.' : '')
   );
+}
+
+/** Whether to draw our own number as a secondary line under a Kalodata-first headline. */
+export function showsOurs(f: KalodataFigure | undefined | null): f is KalodataFigure & { ours: NonNullable<KalodataFigure['ours']> } {
+  return !!f && f.primary === true && !!f.ours && Number.isFinite(f.ours.value);
 }
 
 /** "20%" from a fraction, or Kalodata's own text when it has one. */

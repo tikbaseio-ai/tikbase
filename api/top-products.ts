@@ -17,6 +17,7 @@ import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
 import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
 import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
 import { reconcileWindows } from './_lib/window-sanity.js';
+import { KALO_CALIBRATION, applyCalibration, calibrationActive, type KaloCalibration } from './_lib/kalo-calibration.js';
 
 interface CachedResult {
   products: any[];
@@ -186,6 +187,8 @@ export function estimateProductMetrics(
   stats: ViewStats | undefined,
   viewsUnknown = false,
   calibration: CalibrationArtifact | null = FITTED_CALIBRATION,
+  // Identity and off in the shipped config (api/_lib/kalo-calibration.ts).
+  kaloCalibration: KaloCalibration = KALO_CALIBRATION,
 ) {
   const now = new Date();
   const daysActive = firstSeenDaysActive(product, snapshots, now);
@@ -360,6 +363,17 @@ export function estimateProductMetrics(
           soldCount * (periodDays / Math.max(daysActive, periodDays)) * 0.5,
         ),
       );
+    }
+  }
+
+  // Optional per-metric calibration of the MODELED unit count. Identity and off
+  // unless api/_lib/kalo-calibration.ts says otherwise. A measured delta is never
+  // touched, and an adjusted figure no longer carries the fitted holdout error.
+  if (!hasRealDelta && calibrationActive('modeled_units', kaloCalibration)) {
+    const adjusted = applyCalibration('modeled_units', estPeriodUnitsSold, kaloCalibration);
+    if (adjusted !== estPeriodUnitsSold) {
+      estPeriodUnitsSold = adjusted;
+      errorBandPct = null;
     }
   }
 

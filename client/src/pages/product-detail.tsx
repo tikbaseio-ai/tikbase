@@ -12,6 +12,8 @@ import { SaveButton } from '@/components/SaveButton';
 import { useBookmarks } from '@/lib/bookmarks';
 import { formatMoney } from '@/lib/format';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
+import { SourceTag } from '@/components/SourceTag';
+import { formatKalodataPercent, kalodataNote, sourceKind, type KalodataFigure } from '@/lib/source-label';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { ScriptButton } from '@/components/ScriptPanel';
@@ -73,6 +75,8 @@ interface DetailData {
   windows: { 7: WindowStats | null; 30: WindowStats | null };
   totals: { videos: number; creators: number; views: number };
   gmv?: { estRevenue: number; hasRealDelta: boolean; days: number };
+  /** Kalodata figures for fields we have none of. Paid only, absent unless there is one. */
+  kalodata?: { commission_rate?: KalodataFigure; growth?: KalodataFigure };
   videos: ProductVideoRow[];
   creators: ProductCreatorRow[] | null;
   creatorsTotal: number;
@@ -301,7 +305,10 @@ export default function ProductDetailPage() {
               }
             >
               {data.gmv && data.gmv.estRevenue > 0 ? (
-                formatMoney(data.gmv.estRevenue)
+                <>
+                  {formatMoney(data.gmv.estRevenue)}
+                  <div className="mt-2 font-sans"><SourceTag kind={sourceKind({ hasRealDelta: data.gmv.hasRealDelta })} /></div>
+                </>
               ) : !isPaid ? (
                 <button type="button" onClick={() => showPaywall('product_detail')} className="inline-flex items-center gap-1.5 text-base font-semibold text-muted-foreground" aria-label="Unlock GMV">
                   <Lock size={14} /> Pro
@@ -325,6 +332,32 @@ export default function ProductDetailPage() {
               {w30 && w30.affiliateIntensity !== null ? `${Math.round(w30.affiliateIntensity * 100)}%` : <NA reason="No videos in this window to measure" />}
             </StatTile>
           </div>
+
+          {/* Fields we hold no figure for, filled from Kalodata and labelled as
+              theirs. Absent entirely when there is nothing to fill. */}
+          {data.kalodata && (data.kalodata.commission_rate || data.kalodata.growth) && (
+            <div className="-mt-6 mb-12" data-testid="product-kalodata">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5">
+                {data.kalodata.commission_rate && (
+                  <StatTile label="Commission rate" icon={<Percent size={13} />}>
+                    {formatKalodataPercent(data.kalodata.commission_rate)}
+                    <div className="mt-2 font-sans">
+                      <SourceTag kind="kalodata" url={data.kalodata.commission_rate.url} title={kalodataNote(data.kalodata.commission_rate)} />
+                    </div>
+                  </StatTile>
+                )}
+                {data.kalodata.growth && (
+                  <StatTile label="Revenue growth, 30d" icon={<Flame size={13} />}>
+                    {data.kalodata.growth.value >= 0 && !data.kalodata.growth.text?.startsWith('>') ? '+' : ''}
+                    {formatKalodataPercent(data.kalodata.growth)}
+                    <div className="mt-2 font-sans">
+                      <SourceTag kind="kalodata" url={data.kalodata.growth.url} title={kalodataNote(data.kalodata.growth)} />
+                    </div>
+                  </StatTile>
+                )}
+              </div>
+            </div>
+          )}
 
           <ProductSalesChart productId={p.product_id} isPaid={isPaid} onUpgrade={() => showPaywall('product_chart')} />
 

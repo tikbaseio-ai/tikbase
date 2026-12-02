@@ -1,4 +1,5 @@
 import { authHeader } from '@/lib/supabase';
+import type { KalodataFigure } from '@/lib/source-label';
 
 export type TrendRange = 7 | 30 | 90;
 export const TREND_RANGES: TrendRange[] = [7, 30, 90];
@@ -29,6 +30,8 @@ export interface TrendsResponse {
   trends: Record<string, ProductTrend>;
   /** products whose history could not be read: not the same as "no history" */
   unreadable?: number;
+  /** Kalodata growth for products we have none for. Absent unless there is one. */
+  kalodata?: Record<string, { growth: KalodataFigure }>;
 }
 
 const cache = new Map<string, { at: number; data: TrendsResponse }>();

@@ -14,6 +14,8 @@ import { createClient } from '@supabase/supabase-js';
 import { resolveTier } from './_lib/resolve-tier.js';
 import { loadTrends } from './_lib/trend-store.js';
 import { parseRange } from './_lib/trend-math.js';
+import { loadKalodata } from './_lib/kalodata-store.js';
+import { fillProduct, type KalodataFigure } from './_lib/kalodata-gap-fill.js';
 
 const MAX_IDS = 100;
 
@@ -58,9 +60,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         points: detail ? t.points : t.points.map((p) => ({ d: p.d, u: p.u })),
       };
     }
+    // Gap-fill only. Kalodata's growth is revenue growth over its last 30 days,
+    // so it can stand in for a missing 30-day growth and for nothing else. A
+    // product we hold a growth for is skipped, and with kalodata_cache empty (or
+    // KALODATA_DISPLAY off) `kalodata` is not in the response at all.
+    const kalodata: Record<string, { growth: KalodataFigure }> = {};
+    if (range === 30) {
+      const kalo = await loadKalodata(supabase);
+      for (const id of ids) {
+        const f = fillProduct({ growth: trends.get(id)?.growth ?? null }, kalo.products.get(id));
+        if (f.growth) kalodata[id] = { growth: f.growth };
+      }
+    }
+
     // A chunk that failed is absent from `trends`; say so, because absent is
     // "could not read" and must not render as "no history".
-    return res.json({ tier, range, trends: out, unreadable: failed });
+    return res.json({
+      tier, range, trends: out, unreadable: failed,
+      ...(Object.keys(kalodata).length ? { kalodata } : {}),
+    });
   } catch (err: any) {
     console.error('product-trends error:', err?.message);
     return res.status(500).json({ error: 'Failed to load trends' });

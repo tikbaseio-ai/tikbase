@@ -14,6 +14,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { resolveTier } from './_lib/resolve-tier.js';
+import { loadKalodata } from './_lib/kalodata-store.js';
+import { fillProduct } from './_lib/kalodata-gap-fill.js';
+import { loadTrends } from './_lib/trend-store.js';
 
 // Free tier sees enough videos to understand the format, then the upsell.
 // Enforced HERE so ?limit= cannot widen it.
@@ -94,6 +97,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const totals = detail.totals || {};
     const rev = detail.revenue30d || null;
 
+    // Kalodata gap-fill, paid only (growth and commission are paid fields). Our own
+    // 30-day growth is read only when Kalodata has a row for this product, so a
+    // product Kalodata does not list costs nothing extra, and with an empty
+    // kalodata_cache this block is absent and the response is unchanged.
+    let kalodata: ReturnType<typeof fillProduct> = {};
+    if (tier === 'paid') {
+      try {
+        const kalo = await loadKalodata(supabase);
+        const row = kalo.products.get(String(p.product_id));
+        if (row) {
+          const { trends } = await loadTrends(supabase, [String(p.product_id)], 30);
+          kalodata = fillProduct(
+            {
+              commission_rate: p.commission_rate == null ? null : Number(p.commission_rate),
+              growth: trends.get(String(p.product_id))?.growth ?? null,
+            },
+            row,
+          );
+        }
+      } catch (err: any) {
+        console.warn('product-detail: kalodata gap-fill skipped:', err?.message);
+      }
+    }
+
     res.setHeader('Cache-Control', 'private, max-age=300');
     return res.json({
       product: {
@@ -142,6 +169,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             },
           }
         : {}),
+      ...(kalodata.commission_rate || kalodata.growth ? { kalodata } : {}),
       videos: videos.map((v) => ({
         video_id: v.video_id ?? null,
         video_url: v.video_url ?? null,

@@ -15,6 +15,7 @@ import { Bookmark, ExternalLink, ChevronUp, ChevronDown, Lock, ShoppingBag, Spar
 import { Sparkline } from '@/components/Sparkline';
 import { GrowthCell } from '@/components/GrowthCell';
 import { fetchTrends, TREND_RANGES, type ProductTrend, type TrendRange } from '@/lib/trends';
+import type { KalodataFigure } from '@/lib/source-label';
 import { NA } from '@/components/NA';
 import { ChipRow } from '@/components/ChipRow';
 import { SortMenu } from '@/components/SortMenu';
@@ -173,6 +174,7 @@ export default function ProductsPage() {
   const [fetchFailed, setFetchFailed] = useState<string | null>(null);
   const [trendRange, setTrendRange] = useState<TrendRange>(30);
   const [trends, setTrends] = useState<Record<string, ProductTrend>>({});
+  const [kalodataGrowth, setKalodataGrowth] = useState<Record<string, { growth: KalodataFigure }>>({});
   const [trendsLoading, setTrendsLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -249,12 +251,12 @@ export default function ProductsPage() {
   // Trend + growth for the rows on screen. Pro only: the server omits them for
   // free callers, so a free user is never asked and the cells show a lock.
   useEffect(() => {
-    if (!isPaid || pageProducts.length === 0) { setTrends({}); return; }
+    if (!isPaid || pageProducts.length === 0) { setTrends({}); setKalodataGrowth({}); return; }
     let cancelled = false;
     setTrendsLoading(true);
     fetchTrends(pageProducts.map(p => p.product_id), effectiveRange)
-      .then(r => { if (!cancelled) setTrends(r.trends); })
-      .catch(() => { if (!cancelled) setTrends({}); })
+      .then(r => { if (!cancelled) { setTrends(r.trends); setKalodataGrowth(r.kalodata ?? {}); } })
+      .catch(() => { if (!cancelled) { setTrends({}); setKalodataGrowth({}); } })
       .finally(() => { if (!cancelled) setTrendsLoading(false); });
     return () => { cancelled = true; };
   }, [pageProducts, effectiveRange, isPaid]);
@@ -543,6 +545,7 @@ export default function ProductsPage() {
                     onToggleSave={() => toggleProductBookmark(product)}
                     isPaid={isPaid}
                     trend={trends[product.product_id]}
+                    kalodataGrowth={kalodataGrowth[product.product_id]?.growth}
                     trendLoading={trendsLoading}
                     trendRange={effectiveRange}
                     onLockedGrowth={() => showPaywall('trends')}
@@ -747,7 +750,7 @@ export default function ProductsPage() {
                         ) : trendsLoading && !trends[product.product_id] ? (
                           <span className="inline-block h-5 w-12 rounded-full bg-muted shimmer" aria-hidden="true" />
                         ) : (
-                          <GrowthCell trend={trends[product.product_id]} range={effectiveRange} />
+                          <GrowthCell trend={trends[product.product_id]} range={effectiveRange} kalodata={kalodataGrowth[product.product_id]?.growth} />
                         )}
                       </td>
                       <td className="py-3.5 px-3 text-right">

@@ -16,6 +16,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
 import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
 import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
+import { reconcileWindows } from './_lib/window-sanity.js';
 
 interface CachedResult {
   products: any[];
@@ -360,6 +361,34 @@ export function estimateProductMetrics(
         ),
       );
     }
+  }
+
+  // Final sanity pass on the unit figure, whichever branch produced it.
+  //   - not a finite, non-negative number -> null (no figure), never garbage;
+  //   - more units in a window than the product has ever sold is impossible, so
+  //     it is cut to the lifetime count and stops claiming to be measured.
+  // `soldCount` is the higher of the product row and its latest snapshot.
+  if (!Number.isFinite(estPeriodUnitsSold) || estPeriodUnitsSold < 0) {
+    return {
+      periodViews: viewsUnknown ? null : periodViews,
+      periodVideoCount: viewsUnknown ? null : periodVideoCount,
+      totalViews: viewsUnknown ? null : totalViews,
+      estPeriodUnitsSold: null,
+      estRevenue: null,
+      hasRealPrice,
+      hasRealDelta: false,
+      estimateBasis: null,
+      errorBandPct: null,
+      daysActive,
+      velocityRatio: null,
+      viewsUnknown,
+    };
+  }
+  if (soldCount > 0 && estPeriodUnitsSold > soldCount) {
+    estPeriodUnitsSold = soldCount;
+    hasRealDelta = false;
+    if (estimateBasis === 'measured') estimateBasis = 'heuristic';
+    errorBandPct = null;
   }
 
   // A product whose view stats could not be read reports them as null, not 0.
@@ -997,7 +1026,23 @@ async function withCompanionWindows(
         windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;
       }
     }
-    return { ...r, windows };
+    // Each window was modelled on its own, so a 7 day figure could exceed the 30
+    // day one, or either could exceed the product's lifetime sales. Make them
+    // consistent (see api/_lib/window-sanity.ts) before anything is shown.
+    const fixed = reconcileWindows(windows, Number(r?.sold_count) || null) as Record<string, WindowRevenue | null>;
+    const own = fixed[String(rankingDays)];
+    // The ranking window's own column reads `metrics`, so keep it in step.
+    const metrics = own && (own as any).adjusted
+      ? {
+          ...r.metrics,
+          estPeriodUnitsSold: own.unitsSold,
+          estRevenue: own.revenue,
+          hasRealDelta: own.hasRealDelta,
+          estimateBasis: r.metrics?.estimateBasis === 'measured' ? 'heuristic' : r.metrics?.estimateBasis,
+          errorBandPct: null,
+        }
+      : r.metrics;
+    return { ...r, metrics, windows: fixed };
   });
 }
 

@@ -22,7 +22,7 @@ export interface KalodataData {
 
 const COLUMNS =
   'entity_type,source_date,window_key,window_text,rank,kalodata_url,product_id,handle,' +
-  'revenue,revenue_text,growth,growth_capped,growth_text,commission_rate,commission_text,' +
+  'revenue,revenue_text,units_sold,units_text,growth,growth_capped,growth_text,commission_rate,commission_text,' +
   'followers,followers_text';
 
 // Rows land once a day. Ten minutes keeps a fresh import visible quickly and the
@@ -36,6 +36,16 @@ let memo: { at: number; ttl: number; data: KalodataData } | null = null;
 
 export function kalodataEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.KALODATA_DISPLAY === 'on';
+}
+
+/**
+ * Kalodata-first display. Only meaningful with KALODATA_DISPLAY=on (without it
+ * nothing Kalodata is loaded at all). Default off: with it off the read layer is
+ * the gap-fill one, where our own figure always wins. Changes display only; it
+ * never writes anything and never alters a stored or measured value.
+ */
+export function kalodataPrimary(env: Record<string, string | undefined> = process.env): boolean {
+  return kalodataEnabled(env) && env.KALODATA_PRIMARY === 'on';
 }
 
 export const emptyKalodata = (): KalodataData => ({ products: new Map(), creators: new Map() });
@@ -82,6 +92,8 @@ function normalize(r: any): KalodataRow {
     handle: r.handle ?? null,
     revenue: num(r.revenue),
     revenue_text: r.revenue_text ?? null,
+    units_sold: num(r.units_sold),
+    units_text: r.units_text ?? null,
     growth: num(r.growth),
     growth_capped: r.growth_capped === true,
     growth_text: r.growth_text ?? null,

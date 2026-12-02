@@ -14,8 +14,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { resolveTier } from './_lib/resolve-tier.js';
-import { loadKalodata } from './_lib/kalodata-store.js';
-import { fillProduct } from './_lib/kalodata-gap-fill.js';
+import { kalodataPrimary, loadKalodata } from './_lib/kalodata-store.js';
+import { blendProduct, type ProductBlend } from './_lib/kalodata-primary.js';
 import { loadTrends } from './_lib/trend-store.js';
 
 // Free tier sees enough videos to understand the format, then the upsell.
@@ -101,19 +101,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 30-day growth is read only when Kalodata has a row for this product, so a
     // product Kalodata does not list costs nothing extra, and with an empty
     // kalodata_cache this block is absent and the response is unchanged.
-    let kalodata: ReturnType<typeof fillProduct> = {};
+    let kalodata: ProductBlend = {};
     if (tier === 'paid') {
       try {
         const kalo = await loadKalodata(supabase);
         const row = kalo.products.get(String(p.product_id));
         if (row) {
           const { trends } = await loadTrends(supabase, [String(p.product_id)], 30);
-          kalodata = fillProduct(
+          // The stored commission is an integer percent in some rows; the blend wants a fraction.
+          const storedCommission = p.commission_rate == null ? null : Number(p.commission_rate);
+          kalodata = blendProduct(
             {
-              commission_rate: p.commission_rate == null ? null : Number(p.commission_rate),
+              commission_rate: storedCommission != null && storedCommission > 1 ? storedCommission / 100 : storedCommission,
               growth: trends.get(String(p.product_id))?.growth ?? null,
+              revenue: rev ? Number(rev.estRevenue) || null : null,
+              kinds: { revenue: rev?.hasRealDelta === true ? 'measured' : 'modeled' },
             },
             row,
+            kalodataPrimary() ? 'primary' : 'gap',
           );
         }
       } catch (err: any) {
@@ -169,7 +174,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             },
           }
         : {}),
-      ...(kalodata.commission_rate || kalodata.growth ? { kalodata } : {}),
+      ...(Object.keys(kalodata).length ? { kalodata } : {}),
       videos: videos.map((v) => ({
         video_id: v.video_id ?? null,
         video_url: v.video_url ?? null,

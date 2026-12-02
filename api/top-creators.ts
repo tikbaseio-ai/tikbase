@@ -12,8 +12,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { resolveTier as resolveSharedTier } from './_lib/resolve-tier.js';
 import { createClient } from '@supabase/supabase-js';
-import { emptyKalodata, kalodataEnabled, loadKalodata } from './_lib/kalodata-store.js';
+import { emptyKalodata, kalodataEnabled, kalodataPrimary, loadKalodata } from './_lib/kalodata-store.js';
 import { annotateCreators } from './_lib/kalodata-gap-fill.js';
+import { annotateCreatorsBlend } from './_lib/kalodata-primary.js';
 
 interface CachedResult {
   creators: any[];
@@ -150,7 +151,11 @@ export default async function handler(
     } catch (err: any) {
       console.warn('top-creators: kalodata gap-fill skipped:', err?.message);
     }
-    const pageRows = annotateCreators(creators.slice(offset, offset + limit), kalo.creators);
+    // Default: gap-fill. KALODATA_PRIMARY=on: Kalodata leads for creators it covers.
+    const pageSlice = creators.slice(offset, offset + limit);
+    const pageRows = kalodataPrimary()
+      ? annotateCreatorsBlend(pageSlice, kalo.creators, 'primary', { days })
+      : annotateCreators(pageSlice, kalo.creators);
 
     return res.json({
       creators: pageRows,

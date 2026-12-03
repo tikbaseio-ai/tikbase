@@ -20,11 +20,38 @@ on:
   push:
     branches: [master]
 
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The nightly refresh can be delayed or dropped by GitHub without any run
+      # failing, so nothing ever turned red (the data aged 14 days in Nov/Dec
+      # 2026). On the hourly schedule only, go red when no refresh run has
+      # succeeded for 40 hours. Reads run history only: no secrets, no credits.
+      - name: Nightly refresh is not stale
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          last=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-refresh.yml/runs" \
+                   -f status=success -f per_page=1 --jq '.workflow_runs[0].updated_at // ""')
+          if [ -z "$last" ]; then
+            echo "::error::No successful nightly refresh run found"
+            exit 1
+          fi
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 3600 ))
+          echo "Last successful nightly refresh: ${last} (${age_h}h ago)"
+          if [ "$age_h" -ge 40 ]; then
+            echo "::error::The nightly refresh has not succeeded for ${age_h} hours (last: ${last}). Check the Daily TikBase Refresh runs; data on the site is going stale."
+            exit 1
+          fi
+
       - name: Probe every public endpoint
         run: |
           BASE="${BASE_URL:-https://tikbase.io}"

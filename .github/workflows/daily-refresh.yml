@@ -2,7 +2,14 @@ name: Daily TikBase Refresh
 
 on:
   schedule:
-    - cron: "0 6 * * *" # 6:00 AM UTC daily
+    - cron: "0 6 * * *" # 6:00 AM UTC daily (unchanged)
+    # Backups for when GitHub delays or drops the run above. Scheduled runs here
+    # have started 7 to 19 hours after their slot, and some days not at all (the
+    # repo's hourly smoke check also fires only every 3 to 12 hours). An odd
+    # minute is not in the top-of-hour crowd. Both are harmless when the primary
+    # ran: the "Skip if already refreshed" step below ends them without a call.
+    - cron: "47 11 * * *"
+    - cron: "17 17 * * *"
   workflow_dispatch:
     inputs:
       daily_call_budget:
@@ -21,6 +28,12 @@ on:
         description: "Products to run video discovery for. The refresh step counts this toward the credit preflight."
         required: false
         default: "150"
+
+# One refresh at a time. A second run waits instead of running in parallel, and
+# the guard step then ends it if the first one finished or is still going.
+concurrency:
+  group: daily-refresh
+  cancel-in-progress: false
 
 jobs:
   # SPLIT INTO TWO JOBS, and the reason is arithmetic rather than taste.
@@ -45,6 +58,11 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      skipped: ${{ steps.guard.outputs.skip }}
     # Blank means "not set", which the pipeline reads as the historical
     # default. A repository variable of the same name changes the scheduled
     # run without a commit; a dispatch input wins over the variable.
@@ -55,10 +73,32 @@ jobs:
       DISCOVER_LIMIT: ${{ github.event.inputs.discover_limit || vars.DISCOVER_LIMIT || '150' }}
 
     steps:
+      # Scheduled runs only. A manual dispatch always runs. Skips when another
+      # refresh succeeded in the last 18 hours or is still running, so the
+      # backup schedules and a late primary cannot spend the day's credits twice.
+      - name: Skip if already refreshed
+        id: guard
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          since=$(date -u -d '18 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-refresh.yml/runs" \
+                -f per_page=50 -f "created=>=${since}" \
+                --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
+          echo "other refresh runs in the last 18h that succeeded or are still going: ${n}"
+          if [ "${n}" -gt 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "Skipping: a refresh already ran or is running."
+          fi
+
       - name: Checkout repository
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/checkout@v5
 
       - name: Setup Node.js 24
+        if: steps.guard.outputs.skip != 'true'
         uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -67,6 +107,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install dependencies
+        if: steps.guard.outputs.skip != 'true'
         run: npm ci
 
       # Phase 3 snapshot budget. The historical default is 1,500 hot + 4,500
@@ -85,6 +126,7 @@ jobs:
       # Credits ran out entirely on 2026-07-19/20; the run exits non-zero on
       # any 402, so a repeat shows red instead of green.
       - name: Run daily refresh pipeline
+        if: steps.guard.outputs.skip != 'true'
         env:
           SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -96,6 +138,7 @@ jobs:
       # searches, and the refresh step's preflight already counted them.
       # Covered products are skipped, so the backlog clears across nights.
       - name: Discover videos for top products
+        if: steps.guard.outputs.skip != 'true'
         env:
           SCRAPECREATORS_API_KEY: ${{ secrets.SCRAPECREATORS_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -106,6 +149,7 @@ jobs:
   # a half-written snapshot set would be worse than ranking it late.
   precompute:
     needs: refresh
+    if: needs.refresh.outputs.skipped != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
 

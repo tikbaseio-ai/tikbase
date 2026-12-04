@@ -5,6 +5,7 @@ import { NA } from '@/components/NA';
 import { SaveButton } from '@/components/SaveButton';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { GrowthCell } from '@/components/GrowthCell';
+import { LastMeasuredChip } from '@/components/LastMeasuredChip';
 import { formatMoney } from '@/lib/format';
 import { formatCompactNumber } from '@/lib/estimates';
 import { productDetailPath } from '@/components/ProductSearch';
@@ -27,6 +28,8 @@ export interface CardProduct {
   sale_price?: number | null;
   windows?: Record<string, CardWindow | null>;
   opportunity?: boolean;
+  /** Date of the newest snapshot behind this product's numbers, YYYY-MM-DD. */
+  last_measured?: string | null;
 }
 
 /**
@@ -137,6 +140,7 @@ export function ProductCard({
             {w7 && w7.unitsSold > 0 && (
               <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{formatCompactNumber(w7.unitsSold)} units</p>
             )}
+            <LastMeasuredChip date={product.last_measured} className="mt-1.5" />
           </div>
           <div className="relative z-10 flex-shrink-0">
             {!isPaid ? (

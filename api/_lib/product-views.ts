@@ -74,7 +74,7 @@ export async function loadPool(
       windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;
     }
     // Same consistency rules as /api/top-products (see window-sanity.ts).
-    return { ...r, windows: reconcileWindows(windows, Number(r?.sold_count) || null) } as ViewRow;
+    return { ...r, windows: reconcileWindows(windows, Number(r?.sold_count) || null), last_measured: r?.metrics?.lastMeasured ?? null } as ViewRow;
   });
 }
 

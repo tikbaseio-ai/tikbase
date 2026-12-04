@@ -153,6 +153,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         rating: p.rating == null ? null : Number(p.rating),
         review_count: Number(p.review_count) || 0,
         first_seen: p.created_at ?? null,
+        // Newest snapshot date, from product_detail() (migration 2026-12-04-product-detail-last-measured).
+        last_measured: typeof p.last_measured === 'string' ? p.last_measured : null,
       },
       windows: {
         7: detail.windows?.['7'] ?? null,

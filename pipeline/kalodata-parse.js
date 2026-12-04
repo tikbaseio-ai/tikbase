@@ -177,26 +177,57 @@ export function parseCreators(csvText, sourceDate) {
   return parseCsv(csvText).map((r) => creatorRow(r, sourceDate));
 }
 
-const FILE_RE = /^(\d{4}-\d{2}-\d{2})-(products|creators)\.csv$/;
+const FILE_RE = /^(\d{4}-\d{2}-\d{2})-(products|creators)(-7d)?\.csv$/;
+
+/** The window each file suffix stands for: no suffix is the 30 day file. */
+export const WINDOW_BY_SUFFIX = { '': 'last_30d', '-7d': 'last_7d' };
 
 /**
- * The newest date for which both files exist. A date with only one of the two is
- * skipped (a half-written morning), not loaded. Returns null when there is none.
+ * Every date that has files, oldest first. Each entry has the 30 day pair
+ * (products, creators) and, when present, the 7 day pair (products7d, creators7d).
+ * Keys are only set for files that exist.
  */
-export function newestPair(fileNames) {
+export function fileSets(fileNames) {
   const byDate = new Map();
   for (const f of fileNames) {
     const m = FILE_RE.exec(f);
     if (!m) continue;
     const e = byDate.get(m[1]) ?? {};
-    e[m[2]] = f;
+    e[m[2] + (m[3] ? '7d' : '')] = f;
     byDate.set(m[1], e);
   }
-  const dates = [...byDate.entries()]
-    .filter(([, e]) => e.products && e.creators)
-    .map(([d]) => d)
-    .sort();
-  if (!dates.length) return null;
-  const date = dates[dates.length - 1];
-  return { date, products: byDate.get(date).products, creators: byDate.get(date).creators };
+  return [...byDate.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, e]) => ({ date, ...e }));
+}
+
+/**
+ * The newest date for which both 30 day files exist. A date with only one of the
+ * two is skipped (a half-written morning), not loaded. The 7 day pair rides along
+ * only when both of its files exist. Returns null when there is none.
+ */
+export function newestPair(fileNames) {
+  const complete = fileSets(fileNames).filter((e) => e.products && e.creators);
+  if (!complete.length) return null;
+  return pairOf(complete[complete.length - 1]);
+}
+
+/** The set for one date, same shape as newestPair, or null when its 30 day pair is incomplete. */
+export function pairFor(fileNames, date) {
+  const e = fileSets(fileNames).find((x) => x.date === date);
+  return e && e.products && e.creators ? pairOf(e) : null;
+}
+
+function pairOf(e) {
+  const out = { date: e.date, products: e.products, creators: e.creators };
+  if (e.products7d && e.creators7d) { out.products7d = e.products7d; out.creators7d = e.creators7d; }
+  return out;
+}
+
+/**
+ * A "(file, expected window)" check: every row in a 7d file must say Last 7 Days
+ * and every row in a plain file Last 30 Days, so a mis-named export fails loudly
+ * instead of landing under the wrong window.
+ */
+export function assertWindow(rows, expected, fileName) {
+  const bad = rows.find((r) => r.window_key !== expected);
+  if (bad) throw new Error(`${fileName}: expected window ${expected}, row rank ${bad.rank} says ${bad.window_key} (${bad.window_text})`);
 }

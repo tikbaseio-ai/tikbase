@@ -185,6 +185,22 @@ test('only the newest source_date is used, products keyed by id and creators by 
   assert.equal(d.creators.get('dealswithty')?.followers, 169600);
 });
 
+test('7 day rows on the newest date are never read, even when they are the newest or the last by rank', async () => {
+  resetKalodataMemo();
+  const rows = [
+    productRow({ source_date: '2026-12-03', commission_rate: 0.2 }),
+    productRow({ source_date: '2026-12-03', window_key: 'last_7d', window_text: 'Last 7 Days (11/25 ~ 12/01)', commission_rate: 0.99, rank: 5 }),
+    productRow({ source_date: '2026-12-04', window_key: 'last_7d', commission_rate: 0.88 }),
+    creatorRow({ source_date: '2026-12-03', window_key: 'last_7d', handle: 'seven', followers: 1 }),
+  ].map((r) => ({ ...r }));
+  const d = await loadKalodata(fakeKalodataDb({ rows }), ON);
+  const p = d.products.get('1729472017600516508')!;
+  assert.equal(p.window_key, 'last_30d');
+  assert.equal(p.commission_rate, 0.2);
+  assert.equal(p.source_date, '2026-12-03');
+  assert.equal(d.creators.size, 0);
+});
+
 test('numeric strings from the database are normalised to numbers', async () => {
   resetKalodataMemo();
   const rows = [{ ...productRow(), growth: '0.5', commission_rate: '0.15', revenue: '1000' }];

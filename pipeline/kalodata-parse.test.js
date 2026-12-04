@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   parseCsv, parseCompact, parsePercent, parsePriceRange, windowKey, idFromLink,
-  productRow, creatorRow, newestPair, parseProducts, parseCreators,
+  productRow, creatorRow, newestPair, pairFor, fileSets, assertWindow, parseProducts, parseCreators,
 } from './kalodata-parse.js';
-import { parseArgs, loadNewest } from './kalodata-import.js';
+import { parseArgs, loadNewest, allRows, buildUpsertSql } from './kalodata-import.js';
 
 test('parseCompact reads k, m and b suffixes without float noise', () => {
   assert.equal(parseCompact('$11.07m'), 11070000);
@@ -134,11 +134,14 @@ test('newestPair picks the newest date that has both files', () => {
 });
 
 test('parseArgs: dry-run flag, and directory from arg, --dir, env, then the default', () => {
-  assert.deepEqual(parseArgs(['--dry-run'], {}), { dryRun: true, dir: '/workspace/kalodata-daily' });
+  assert.deepEqual(parseArgs(['--dry-run'], {}), { dryRun: true, dir: '/workspace/kalodata-daily', date: null, sqlOut: null });
   assert.equal(parseArgs(['/a'], { KALODATA_DIR: '/b' }).dir, '/a');
   assert.equal(parseArgs(['--dir', '/c'], { KALODATA_DIR: '/b' }).dir, '/c');
   assert.equal(parseArgs([], { KALODATA_DIR: '/b' }).dir, '/b');
   assert.throws(() => parseArgs(['--wat'], {}), /unknown flag/);
+  assert.equal(parseArgs(['--date', '2026-12-03'], {}).date, '2026-12-03');
+  assert.equal(parseArgs(['--date=2026-12-03', '--sql-out=/t/x.sql'], {}).sqlOut, '/t/x.sql');
+  assert.throws(() => parseArgs(['--date', 'yesterday'], {}), /YYYY-MM-DD/);
 });
 
 test('loadNewest reads the newest pair from a directory and is deterministic (idempotent input)', () => {
@@ -170,4 +173,119 @@ test('loadNewest throws when there is no complete pair', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- 7 day files ------------------------------------------------------------
+
+const P7 = '1,"Nex, Playground",https://www.kalodata.com/product/detail?id=1729472017600516508&region=US,$388.70,$6.09m,28.84k,-37.7%,20%,,,Last 7 Days (11/25 ~ 12/01)';
+const C7 = '1,@dealswithty,Ty,https://www.kalodata.com/creator/detail?id=7275090345011414059&region=US,,$1.2m,7.1k,1.1k,,169.7k,,Last 7 Days (11/25 ~ 12/01)';
+
+test('newestPair carries the 7 day pair along only when both of its files exist', () => {
+  const base = ['2026-12-03-products.csv', '2026-12-03-creators.csv'];
+  assert.deepEqual(newestPair(base), { date: '2026-12-03', products: base[0], creators: base[1] });
+  assert.deepEqual(newestPair([...base, '2026-12-03-products-7d.csv']), { date: '2026-12-03', products: base[0], creators: base[1] });
+  assert.deepEqual(newestPair([...base, '2026-12-03-products-7d.csv', '2026-12-03-creators-7d.csv']), {
+    date: '2026-12-03', products: base[0], creators: base[1],
+    products7d: '2026-12-03-products-7d.csv', creators7d: '2026-12-03-creators-7d.csv',
+  });
+});
+
+test('7 day files alone never make a date loadable', () => {
+  assert.equal(newestPair(['2026-12-03-products-7d.csv', '2026-12-03-creators-7d.csv']), null);
+  assert.equal(pairFor(['2026-12-03-products-7d.csv', '2026-12-03-creators-7d.csv'], '2026-12-03'), null);
+});
+
+test('fileSets lists dates oldest first and ignores look-alike names', () => {
+  const sets = fileSets(['2026-12-03-products.csv', '2026-12-02-creators-7d.csv', 'x-products.csv', '2026-12-02-products-30d.csv', '2026-12-03-products-7d.csv.bak']);
+  assert.deepEqual(sets.map((e) => e.date), ['2026-12-02', '2026-12-03']);
+  assert.equal(sets[0].creators7d, '2026-12-02-creators-7d.csv');
+});
+
+test('pairFor picks a given date, not the newest', () => {
+  const files = ['2026-12-02-products.csv', '2026-12-02-creators.csv', '2026-12-03-products.csv', '2026-12-03-creators.csv'];
+  assert.equal(pairFor(files, '2026-12-02').products, '2026-12-02-products.csv');
+  assert.equal(pairFor(files, '2026-12-09'), null);
+});
+
+test('assertWindow rejects a file whose rows say the other window', () => {
+  const rows = parseProducts(`${PRODUCT_HEADER}\n${P7}\n`, '2026-12-03');
+  assert.equal(rows[0].window_key, 'last_7d');
+  assertWindow(rows, 'last_7d', 'f.csv');
+  assert.throws(() => assertWindow(rows, 'last_30d', 'f.csv'), /expected window last_30d/);
+});
+
+function writeSet(dir, date, { with7d = true } = {}) {
+  fs.writeFileSync(path.join(dir, `${date}-products.csv`), `${PRODUCT_HEADER}\n${P1}\n`);
+  fs.writeFileSync(path.join(dir, `${date}-creators.csv`), `${CREATOR_HEADER}\n${C1}\n`);
+  if (with7d) {
+    fs.writeFileSync(path.join(dir, `${date}-products-7d.csv`), `${PRODUCT_HEADER}\n${P7}\n`);
+    fs.writeFileSync(path.join(dir, `${date}-creators-7d.csv`), `${CREATOR_HEADER}\n${C7}\n`);
+  }
+}
+
+test('loadNewest loads both windows for one date, and the upsert key stays unique with the window in it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalo-'));
+  try {
+    writeSet(dir, '2026-12-03');
+    const l = loadNewest(dir);
+    assert.equal(l.products.length, 1);
+    assert.equal(l.products7d.length, 1);
+    assert.equal(l.creators7d[0].window_key, 'last_7d');
+    const rows = allRows(l);
+    assert.equal(rows.length, 4);
+    // The same product is in both windows: only the window tells them apart.
+    const noWindow = rows.map((r) => `${r.entity_type}|${r.source_date}|${r.kalodata_id}`);
+    assert.equal(new Set(noWindow).size, 2);
+    const withWindow = rows.map((r) => `${r.entity_type}|${r.source_date}|${r.window_key}|${r.kalodata_id}`);
+    assert.equal(new Set(withWindow).size, 4);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('loadNewest without 7 day files still works, and --date picks an older date', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalo-'));
+  try {
+    writeSet(dir, '2026-12-02', { with7d: false });
+    writeSet(dir, '2026-12-03');
+    const old = loadNewest(dir, '2026-12-02');
+    assert.equal(old.date, '2026-12-02');
+    assert.deepEqual(old.products7d, []);
+    assert.equal(loadNewest(dir).date, '2026-12-03');
+    assert.throws(() => loadNewest(dir, '2026-12-09'), /for 2026-12-09/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('loadNewest fails loudly when a 7d file holds 30 day rows', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalo-'));
+  try {
+    writeSet(dir, '2026-12-03');
+    fs.writeFileSync(path.join(dir, '2026-12-03-products-7d.csv'), `${PRODUCT_HEADER}\n${P1}\n`);
+    assert.throws(() => loadNewest(dir), /products-7d.csv: expected window last_7d/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('buildUpsertSql: one statement, keyed on the window, rows only inside a dollar-quoted JSON', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalo-'));
+  try {
+    writeSet(dir, '2026-12-03');
+    const sql = buildUpsertSql(allRows(loadNewest(dir)));
+    assert.match(sql, /on conflict \(entity_type, source_date, window_key, kalodata_id\) do update set/);
+    assert.match(sql, /fetched_at = now\(\)/);
+    assert.match(sql, /jsonb_populate_recordset\(null::kalodata_cache, \$kalo\$\[/);
+    assert.ok(sql.includes('last_7d') && sql.includes('last_30d'));
+    assert.throws(() => buildUpsertSql([]), /no rows/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('buildUpsertSql picks a dollar-quote tag that does not appear in the data', () => {
+  const row = { entity_type: 'product', source_date: '2026-12-03', window_key: 'last_30d', rank: 1, kalodata_id: '1', kalodata_url: 'u', name: 'evil $kalo$ name' };
+  const sql = buildUpsertSql([row]);
+  assert.match(sql, /\$kalox\$\[/);
 });

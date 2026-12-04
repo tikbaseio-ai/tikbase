@@ -55,11 +55,16 @@ export function resetKalodataMemo(): void {
   memo = null;
 }
 
+// The table also holds 7 day rows (same date, same ids). Our own figures are 30
+// day figures, so the read layer only ever reads the 30 day window.
+const READ_WINDOW = 'last_30d';
+
 async function newestRows(supabase: SupabaseClient, entity: 'product' | 'creator'): Promise<KalodataRow[]> {
   const newest = await supabase
     .from('kalodata_cache')
     .select('source_date')
     .eq('entity_type', entity)
+    .eq('window_key', READ_WINDOW)
     .order('source_date', { ascending: false })
     .limit(1);
   if (newest.error) throw new Error(newest.error.message);
@@ -69,6 +74,7 @@ async function newestRows(supabase: SupabaseClient, entity: 'product' | 'creator
     .from('kalodata_cache')
     .select(COLUMNS)
     .eq('entity_type', entity)
+    .eq('window_key', READ_WINDOW)
     .eq('source_date', date)
     .order('rank', { ascending: true })
     .limit(200);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isBlank, dropBlanks, mergeCandidates, planProductRows, groupBySignature,
-  loadExistingProducts, upsertProductRows, splitRotation, soldCountFills,
+  loadExistingProducts, upsertProductRows, splitRotation, soldCountFills, soldCountRaises,
 } from "./product-merge.js";
 
 const stored = (over = {}) => ({
@@ -216,4 +216,23 @@ test("soldCountFills: only video-found products with a positive reading are fill
     { product_id: "v1", sold_count: 1200, sale_price: 9.5 },
     { product_id: "v4", sold_count: 40, sale_price: null },
   ]);
+});
+
+test("soldCountRaises: every positive reading once, the highest wins, zero and junk are no reading", () => {
+  const r = soldCountRaises([
+    { product_id: "a", sold_count: 500, sale_price: 9.5 },
+    { product_id: "a", sold_count: 700, sale_price: 0 },
+    { product_id: "b", sold_count: 0 },
+    { product_id: "c", sold_count: null },
+    { product_id: "d", sold_count: "x" },
+    { product_id: 5, sold_count: 12.9 },
+  ]);
+  assert.deepEqual(r, [
+    { product_id: "a", sold_count: 700, sale_price: null },
+    { product_id: "5", sold_count: 12, sale_price: null },
+  ]);
+});
+
+test("soldCountRaises: a negative or lower reading can never be turned into a lowering write", () => {
+  assert.deepEqual(soldCountRaises([{ product_id: "a", sold_count: -50 }]), []);
 });

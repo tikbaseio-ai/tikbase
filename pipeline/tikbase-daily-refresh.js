@@ -34,6 +34,7 @@ import {
   upsertProductRows,
   splitRotation,
   soldCountFills,
+  soldCountRaises,
 } from "./product-merge.js";
 import { cleanTitle, cleanPrice } from "./clean-fields.js";
 import { fileURLToPath } from "url";
@@ -180,6 +181,7 @@ const stats = {
   phase3_snapshots: 0,
   phase3_failure: null,
   phase3_rotation_advanced: 0,
+  phase3_sold_count_raised: 0,
   phase3_null_sold_filled: 0,
   // null, not 0: "not measured" and "measured at zero" are different facts,
   // and printing the second when the first is true is what hid a broken
@@ -1251,7 +1253,7 @@ async function upsertRelatedVideos(relatedByProduct) {
 // and without a stable secondary sort the paginated reads can return an
 // arbitrary slice of that tie each run, starving the rest of the group.
 // Returns { ids, error } — the caller decides whether a failure is fatal.
-async function fetchEligible({ column, ascending, nullsFirst, limit, label, nullSold = false }) {
+async function fetchEligible({ column, ascending, nullsFirst, limit, label, nullSold = false, zeroSold = false }) {
   const ids = [];
   for (let from = 0; ids.length < limit; from += 1000) {
     // nullSold: products found through videos, which carry no sold_count until a
@@ -1259,7 +1261,10 @@ async function fetchEligible({ column, ascending, nullsFirst, limit, label, null
     let q = supabase
       .from("products")
       .select("product_id");
-    q = nullSold ? q.is("sold_count", null) : q.gt("sold_count", 0);
+    // zeroSold: products stuck at sold_count = 0. They match neither the positive
+    // tiers nor the NULL tier, so nothing ever read them and no ranking lists them
+    // (6,975 of them on 2026-12-04, 977 with a video in the last 30 days).
+    q = zeroSold ? q.eq("sold_count", 0) : nullSold ? q.is("sold_count", null) : q.gt("sold_count", 0);
     const { data, error } = await q
       .or("price_unavailable.is.null,price_unavailable.eq.false")
       .order(column, { ascending, nullsFirst })
@@ -1458,6 +1463,26 @@ async function phase3(limitOverride) {
     if (nullTier.error) {
       console.error("  [WARN] video-found tier unavailable this run; its slots go to rotation");
       nullTier = { ids: [], error: null };
+    }
+    // Slots the NULL products did not use go to products stuck at sold_count = 0,
+    // within the same budget (no extra credits). A fetch gives them a real count and
+    // the sold_count raise below lifts them into the normal tiers and the rankings.
+    const spare = split.nullLimit - nullTier.ids.length;
+    if (spare > 0) {
+      const zeroTier = await fetchEligible({
+        column: "last_snapshot_date",
+        ascending: true,
+        nullsFirst: true,
+        limit: spare,
+        label: "stuck at sold_count 0",
+        zeroSold: true,
+      });
+      if (zeroTier.error) {
+        console.error("  [WARN] zero-count tier unavailable this run; its slots go to rotation");
+      } else {
+        nullTier = { ids: [...nullTier.ids, ...zeroTier.ids], error: null };
+        console.log(`  Zero-count tier: ${zeroTier.ids.length} products (stuck at sold_count 0) given the unused video-found slots`);
+      }
     }
   }
   const nullSoldIds = new Set(nullTier.ids.map(String));
@@ -1667,6 +1692,34 @@ async function phase3(limitOverride) {
     }
     stats.phase3_rotation_advanced = advanced;
     console.log(`  Rotation cursor advanced for ${advanced} products`);
+  }
+
+  // Keep products.sold_count in step with what we read (never lowered). The ranking
+  // pool, the hot tier and the lifetime caps read this column; it was frozen at first
+  // discovery, so 8,918 products sat at less than 2/3 of their newest snapshot.
+  // Database round trips only, no credits. A failed update is a warning, not a failed night.
+  if (written.length) {
+    const writtenSet2 = new Set(written);
+    const raises = soldCountRaises(snapshots.filter((sn) => writtenSet2.has(String(sn.product_id))));
+    let raised = 0, raiseErrors = 0;
+    await snapshotPool(raises, SNAPSHOT_CONCURRENCY, async (r) => {
+      const { data, error } = await supabase
+        .from("products")
+        .update({ sold_count: r.sold_count })
+        .eq("product_id", r.product_id)
+        .lt("sold_count", r.sold_count)
+        .select("product_id");
+      if (error) { raiseErrors++; return; }
+      if (data && data.length) {
+        raised++;
+        // A product that was stuck at 0 usually has no price either: fill it, only where NULL.
+        if (nullSoldIds.has(r.product_id) && r.sale_price != null) {
+          await supabase.from("products").update({ sale_price: r.sale_price }).eq("product_id", r.product_id).is("sale_price", null);
+        }
+      }
+    });
+    stats.phase3_sold_count_raised = raised;
+    console.log(`  products.sold_count raised from snapshots: ${raised} of ${raises.length}` + (raiseErrors ? ` (${raiseErrors} update errors)` : ""));
   }
 
   // Video-found products that now have a real reading get it as their

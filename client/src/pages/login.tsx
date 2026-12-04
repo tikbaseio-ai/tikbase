@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { LogoMark } from '@/components/AppSidebar';
 import { peekNext } from '@/lib/login-next';
 
 export default function LoginPage() {
@@ -38,7 +39,10 @@ export default function LoginPage() {
     <div className="min-h-[100dvh] flex items-center justify-center px-4 py-10 bg-background">
       <div className="w-full max-w-md">
         <div className="text-center mb-10">
-          <Link href="/" className="inline-flex items-center min-h-11 text-foreground font-semibold text-2xl tracking-tight no-underline">TikBase</Link>
+          <Link href="/" className="inline-flex items-center gap-3 min-h-11 text-foreground font-semibold text-2xl tracking-tight no-underline">
+            <LogoMark className="h-9 w-9 rounded-[11px]" />
+            TikBase
+          </Link>
           <h1 className="title-lg text-foreground mt-6 mb-2">Welcome back</h1>
           <p className="text-muted-foreground text-sm">Sign in to your account</p>
         </div>

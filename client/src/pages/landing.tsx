@@ -96,7 +96,7 @@ export default function LandingPage() {
       <nav className="glass glass-hairline fixed inset-x-0 top-0 z-50 border-b pt-[env(safe-area-inset-top)]" aria-label="Site">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 md:h-16 md:px-6">
           <Link href="/" className="flex min-h-11 items-center gap-2.5 no-underline">
-            <LogoMark className="h-7 w-7 text-xs" />
+            <LogoMark className="h-7 w-7" />
             <span className="text-[17px] font-semibold tracking-tight text-foreground">TikBase</span>
           </Link>
           <div className="hidden items-center gap-8 text-sm md:flex">

@@ -226,3 +226,28 @@ export function soldCountFills(snapshots, nullSoldIds) {
   }
   return fills;
 }
+
+/**
+ * Raises to apply to products.sold_count from this run's snapshots: every positive
+ * reading, one per product (the highest if a product appears twice). The caller
+ * writes each with `.lt("sold_count", reading)`, so the stored count only ever goes
+ * UP: a lower or equal reading changes nothing, and nothing is ever lowered.
+ *
+ * Why: phase 3 never refreshed products.sold_count, so it froze at first discovery
+ * (8,918 products had a newest snapshot more than 1.5x their stored count). The hot
+ * tier orders by that column, so the same stale leaders won every night while
+ * expensive, fast-selling products with few lifetime units were never re-read.
+ */
+export function soldCountRaises(snapshots) {
+  const best = new Map();
+  for (const s of snapshots) {
+    const n = Number(s.sold_count);
+    if (!Number.isFinite(n) || n <= 0) continue;
+    const id = String(s.product_id);
+    const v = Math.trunc(n);
+    if (!best.has(id) || v > best.get(id).sold_count) {
+      best.set(id, { product_id: id, sold_count: v, sale_price: Number(s.sale_price) > 0 ? Number(s.sale_price) : null });
+    }
+  }
+  return [...best.values()];
+}

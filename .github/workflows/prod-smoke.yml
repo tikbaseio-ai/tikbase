@@ -40,7 +40,7 @@ jobs:
         run: |
           set -eu
           last=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-refresh.yml/runs" \
-                   -f status=success -f per_page=1 --jq '.workflow_runs[0].updated_at // ""')
+                   --method GET -f status=success -f per_page=1 --jq '.workflow_runs[0].updated_at // ""')
           if [ -z "$last" ]; then
             echo "::error::No successful nightly refresh run found"
             exit 1

@@ -2,6 +2,7 @@ import { Link } from 'wouter';
 import { Sparkles, Lock } from 'lucide-react';
 import { Thumb } from '@/components/Thumb';
 import { NA } from '@/components/NA';
+import { notTrackedText } from '@/lib/last-measured';
 import { SaveButton } from '@/components/SaveButton';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { GrowthCell } from '@/components/GrowthCell';
@@ -19,6 +20,9 @@ export interface CardWindow {
   hasRealPrice: boolean;
   errorBandPct?: number | null;
   averagedOverDays?: number | null;
+  trendFactor?: number | null;
+  realizedPriceFactor?: number | null;
+  staleSince?: string | null;
 }
 
 export interface CardProduct {
@@ -129,11 +133,13 @@ export function ProductCard({
             <p className="text-[11px] font-medium text-muted-foreground">Sales this week</p>
             {w7 && w7.revenue > 0 ? (
               <p className="mt-0.5 flex items-center gap-1.5">
-                <ConfidenceDot hasRealDelta={w7.hasRealDelta} hasRealPrice={w7.hasRealPrice} errorBandPct={w7.errorBandPct} averagedOverDays={w7.averagedOverDays} />
+                <ConfidenceDot hasRealDelta={w7.hasRealDelta} hasRealPrice={w7.hasRealPrice} errorBandPct={w7.errorBandPct} averagedOverDays={w7.averagedOverDays} trendFactor={w7.trendFactor} realizedPriceFactor={w7.realizedPriceFactor} />
                 <span className="font-mono text-xl font-bold leading-none tracking-tight text-foreground">
                   {w7.hasRealPrice ? '' : '≈'}{formatMoney(w7.revenue)}
                 </span>
               </p>
+            ) : notTrackedText(w7?.staleSince) ? (
+              <p className="mt-1 text-[12px] text-muted-foreground" title="Our newest sales reading is more than three weeks old, so there is no figure. That is not the same as zero sales." data-testid="not-tracked">{notTrackedText(w7?.staleSince)}</p>
             ) : (
               <p className="mt-1"><NA reason="Not ranked this week, so there is no figure. That is not the same as zero sales." /></p>
             )}

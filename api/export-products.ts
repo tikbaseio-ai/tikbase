@@ -30,6 +30,7 @@ const money = (n: number | null | undefined, ok = true) =>
 /** 'measured', 'averaged_over_Nd' (a measured sales rate from snapshots N days apart) or 'estimated'. */
 export function revenueBasis(m: { hasRealDelta?: boolean; estimateBasis?: string | null; averagedOverDays?: number | null } | null | undefined): string {
   if (m?.hasRealDelta) return 'measured';
+  if (m?.estimateBasis === 'stale') return 'not_tracked';
   if (m?.estimateBasis === 'averaged' && Number(m.averagedOverDays) > 0) return `averaged_over_${Math.round(Number(m.averagedOverDays))}d`;
   return 'estimated';
 }
@@ -44,9 +45,11 @@ export function exportColumns(range: number, days: number) {
     { header: 'category', value: (x: ViewRow) => r(x).niche_label },
     { header: 'price_usd', value: (x: ViewRow) => money(r(x).sale_price) },
     { header: 'lifetime_units_sold', value: (x: ViewRow) => (r(x).sold_count > 0 ? r(x).sold_count : null) },
-    { header: `est_units_${days}d`, value: (x: ViewRow) => (x.metrics as any)?.estPeriodUnitsSold ?? null },
-    { header: `est_revenue_${days}d_usd`, value: (x: ViewRow) => money((x.metrics as any)?.estRevenue) },
+    { header: `est_units_${days}d`, value: (x: ViewRow) => ((x.metrics as any)?.estimateBasis === 'stale' ? null : (x.metrics as any)?.estPeriodUnitsSold ?? null) },
+    { header: `est_revenue_${days}d_usd`, value: (x: ViewRow) => ((x.metrics as any)?.estimateBasis === 'stale' ? null : money((x.metrics as any)?.estRevenue)) },
     { header: `revenue_basis_${days}d`, value: (x: ViewRow) => revenueBasis(x.metrics as any) },
+    { header: `trend_factor_${days}d`, value: (x: ViewRow) => (x.metrics as any)?.trendFactor ?? null },
+    { header: 'realized_price_factor', value: (x: ViewRow) => (x.metrics as any)?.realizedPriceFactor ?? null },
     { header: 'revenue_7d_usd', value: (x: ViewRow) => money(x.windows?.['7']?.revenue) },
     { header: 'revenue_30d_usd', value: (x: ViewRow) => money(x.windows?.['30']?.revenue) },
     { header: `units_last_${range}d`, value: (x: ViewRow) => x.trend?.units ?? null },

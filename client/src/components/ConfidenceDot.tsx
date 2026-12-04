@@ -22,6 +22,8 @@ export function ConfidenceDot({
   hasRealPrice,
   errorBandPct,
   averagedOverDays,
+  trendFactor,
+  realizedPriceFactor,
 }: {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
@@ -30,12 +32,22 @@ export function ConfidenceDot({
   errorBandPct?: number | null;
   /** Units are a measured sales rate from snapshots this many days apart, scaled to the window. */
   averagedOverDays?: number | null;
+  /** The averaged rate was scaled by this sales-pace factor, measured from our own snapshots. */
+  trendFactor?: number | null;
+  /** Revenue = units x price x this (coupons and deals cut what buyers pay). */
+  realizedPriceFactor?: number | null;
 }) {
   const averaged = !hasRealDelta && averagedOverDays != null && averagedOverDays > 0;
   const band = !hasRealDelta && errorBandPct != null ? `, about +/-${errorBandPct}%` : '';
-  const priceNote = hasRealPrice ? ' Price is the listed price.' : ' Price estimated from the category median.';
+  const priceBase = hasRealPrice ? ' Price is the listed price' : ' Price estimated from the category median';
+  const priceNote = realizedPriceFactor != null && realizedPriceFactor > 0 && realizedPriceFactor < 1
+    ? `${priceBase}; revenue uses an estimated average selling price (${Math.round(realizedPriceFactor * 100)}% of it), since coupons and deals cut what buyers pay.`
+    : `${priceBase}.`;
+  const trendNote = trendFactor != null && trendFactor > 0
+    ? ` Adjusted x${trendFactor.toFixed(2)} for recent sales pace, measured from our own tracked products.`
+    : '';
   const title = averaged
-    ? `${averagedLabel(averagedOverDays!)}: units sold are the measured sales rate between two snapshots ${Math.round(averagedOverDays!)} days apart, scaled to this window. Not a measurement of the window itself.${priceNote}`
+    ? `${averagedLabel(averagedOverDays!)}: units sold are the measured sales rate between two snapshots ${Math.round(averagedOverDays!)} days apart, scaled to this window. Not a measurement of the window itself.${trendNote}${priceNote}`
     : hasRealDelta
     ? `Measured: units sold came from a real day-over-day sales snapshot.${
         hasRealPrice ? ' Price is the listed price.' : ' Price estimated from the category median.'

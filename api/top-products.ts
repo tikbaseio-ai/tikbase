@@ -17,7 +17,10 @@ import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
 import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
 import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
 import { reconcileWindows } from './_lib/window-sanity.js';
-import { latestPairRate, resolvePrice, snapshotIsFresh } from './_lib/estimator-rules.js';
+import {
+  latestPairRate, resolvePrice, snapshotIsFresh, computeTrendFactors, trendFactorFor, staleReading, TREND_MIN_PANEL,
+  realizedPriceFactor, TREND_MIN_LONG_SPAN_DAYS, NO_TREND, type TrendFactors,
+} from './_lib/estimator-rules.js';
 import { latestSnapshotDate } from './_lib/last-measured.js';
 import { KALO_CALIBRATION, applyCalibration, calibrationActive, type KaloCalibration } from './_lib/kalo-calibration.js';
 
@@ -222,19 +225,23 @@ export function averagedFromSnapshots(
   snapshots: any[],
   periodDays: number,
   now: Date,
-): { units: number; overDays: number } | null {
+  // Sales-pace factor (api/_lib/estimator-rules.ts, S1). Applied only to a rate over
+  // a pair longer than 21 days, and only for windows of 30 days or less.
+  trendFactor: number | null = null,
+): { units: number; overDays: number; trendFactor: number | null } | null {
   if (!snapshots || snapshots.length < 2 || !snapshotIsFresh(snapshots, now)) return null;
+  const pace = (units: number, overDays: number) => {
+    const f = trendFactor != null && overDays >= TREND_MIN_LONG_SPAN_DAYS && periodDays <= 30 ? trendFactor : null;
+    return { units: f != null ? Math.round(units * f) : units, overDays, trendFactor: f };
+  };
   for (const shorter of [180, 90, 30, 14, 7].filter((d) => d < periodDays)) {
     const d = snapshotDeltaDetail(snapshots, shorter);
     if (d != null && d.units > 0) {
-      return {
-        units: Math.round(d.units * (periodDays / shorter)),
-        overDays: Math.round(d.spanDays),
-      };
+      return pace(Math.round(d.units * (periodDays / shorter)), Math.round(d.spanDays));
     }
   }
   const rate = latestPairRate(snapshots, periodDays, now);
-  if (rate && rate.units > 0) return { units: rate.units, overDays: rate.overDays };
+  if (rate && rate.units > 0) return pace(rate.units, rate.overDays);
   return null;
 }
 
@@ -249,6 +256,8 @@ export function estimateProductMetrics(
   calibration: CalibrationArtifact | null = FITTED_CALIBRATION,
   // Identity and off in the shipped config (api/_lib/kalo-calibration.ts).
   kaloCalibration: KaloCalibration = KALO_CALIBRATION,
+  // Sales-pace factors for this run (S1). Absent means 1.
+  trend: TrendFactors | null = null,
 ) {
   const now = new Date();
   const daysActive = firstSeenDaysActive(product, snapshots, now);
@@ -309,6 +318,11 @@ export function estimateProductMetrics(
   // from snapshots this many days apart, scaled to the window. It is not a
   // measurement of the window itself, so hasRealDelta stays false.
   let averagedOverDays: number | null = null;
+  // The sales-pace factor applied to an averaged figure, or null (S1).
+  let trendFactor: number | null = null;
+  // Set when there is nothing to estimate from and the newest reading is old (S4).
+  let stale: { since: string; days: number } | null = null;
+  const realizedFactor = realizedPriceFactor();
 
   // Prefer real day-over-day sales from snapshots FIRST — a product can be a
   // top seller in the window without a fresh viral video, so this is checked
@@ -316,7 +330,9 @@ export function estimateProductMetrics(
   // short-circuited to 0 units and hid genuine best-sellers from the ranking.)
   const exactDelta = calculateSnapshotDelta(snapshots, periodDays);
   const averagedFigure =
-    exactDelta == null ? averagedFromSnapshots(snapshots, periodDays, now) : null;
+    exactDelta == null
+      ? averagedFromSnapshots(snapshots, periodDays, now, trendFactorFor(trend, product.niche_slug))
+      : null;
   if (exactDelta != null && exactDelta >= 0) {
     estPeriodUnitsSold = exactDelta;
     hasRealDelta = true;
@@ -332,9 +348,14 @@ export function estimateProductMetrics(
     estPeriodUnitsSold = averagedFigure.units;
     estimateBasis = 'averaged';
     averagedOverDays = averagedFigure.overDays;
+    trendFactor = averagedFigure.trendFactor;
   } else if (periodViews === 0) {
     // No measured sales delta and no recent attention → nothing to estimate.
     estPeriodUnitsSold = 0;
+    // A reading older than three weeks is not a measurement of "no sales": say so
+    // instead of serving a 0 that ranks a $4M product last (S4). Not when the view
+    // stats are simply unreadable, which has its own handling below.
+    if (!viewsUnknown) stale = staleReading(snapshots, now);
   } else {
     // Only reached with no fresh snapshot pair; a stale shorter-window delta can
     // still lift the model, as it always could.
@@ -464,6 +485,35 @@ export function estimateProductMetrics(
     }
   }
 
+  // Not tracked recently (S4): not a figure. The 0s below are a storage placeholder
+  // only: product_revenue_30d.est_revenue is NOT NULL and refresh_product_revenue_30d
+  // copies the payload's estRevenue, so a null here would fail the nightly refresh.
+  // Every reader gates on estimateBasis 'stale' / staleSince and says "Not tracked
+  // since {date}"; none may print this 0 as a figure. It ranks last, as a 0 always did.
+  if (stale) {
+    return {
+      periodViews,
+      periodVideoCount,
+      totalViews,
+      estPeriodUnitsSold: 0,
+      estRevenue: 0,
+      hasRealPrice,
+      hasRealDelta: false,
+      estimateBasis: 'stale' as const,
+      averagedOverDays: null,
+      trendFactor: null,
+      realizedPriceFactor: realizedFactor,
+      staleSince: stale.since,
+      staleSinceDays: stale.days,
+      lastMeasured,
+      priceFlag: resolvedPrice.flag,
+      errorBandPct: null,
+      daysActive,
+      velocityRatio: null,
+      viewsUnknown: false,
+    };
+  }
+
   // Final sanity pass on the unit figure, whichever branch produced it.
   //   - not a finite, non-negative number -> null (no figure), never garbage;
   //   - more units in a window than the product has ever sold is impossible, so
@@ -480,6 +530,8 @@ export function estimateProductMetrics(
       hasRealDelta: false,
       estimateBasis: null,
       averagedOverDays: null,
+      trendFactor: null,
+      realizedPriceFactor: realizedFactor,
       lastMeasured,
       priceFlag: resolvedPrice.flag,
       errorBandPct: null,
@@ -493,6 +545,7 @@ export function estimateProductMetrics(
     hasRealDelta = false;
     if (estimateBasis === 'measured' || estimateBasis === 'averaged') estimateBasis = 'heuristic';
     averagedOverDays = null;
+    trendFactor = null;
     errorBandPct = null;
   }
 
@@ -509,11 +562,13 @@ export function estimateProductMetrics(
       periodVideoCount: null,
       totalViews: null,
       estPeriodUnitsSold: keepsWithoutViews ? estPeriodUnitsSold : null,
-      estRevenue: keepsWithoutViews ? estPeriodUnitsSold * effectivePrice : null,
+      estRevenue: keepsWithoutViews ? estPeriodUnitsSold * effectivePrice * realizedFactor : null,
       hasRealPrice,
       hasRealDelta,
       estimateBasis: keepsWithoutViews ? estimateBasis : null,
       averagedOverDays: keepsWithoutViews ? averagedOverDays : null,
+      trendFactor: keepsWithoutViews ? trendFactor : null,
+      realizedPriceFactor: realizedFactor,
       lastMeasured,
       priceFlag: resolvedPrice.flag,
       errorBandPct: null,
@@ -528,11 +583,13 @@ export function estimateProductMetrics(
     periodVideoCount,
     totalViews,
     estPeriodUnitsSold,
-    estRevenue: estPeriodUnitsSold * effectivePrice,
+    estRevenue: estPeriodUnitsSold * effectivePrice * realizedFactor,
     hasRealPrice,
     hasRealDelta,
     estimateBasis,
     averagedOverDays,
+    trendFactor,
+    realizedPriceFactor: realizedFactor,
     lastMeasured,
     priceFlag: resolvedPrice.flag,
     errorBandPct,
@@ -851,6 +908,8 @@ export async function fetchViewStats(
   return { stats, unknown, videos };
 }
 
+let trendCache: { trend: TrendFactors; timestamp: number } | null = null;
+
 export async function computeTopProducts(
   nicheSlug: string,
   days: number,
@@ -982,12 +1041,27 @@ export async function computeTopProducts(
   // Per-window creator competition, one aggregate for the whole table.
   const windowStats = await loadWindowStats(days);
 
+  // Sales-pace factors (S1), from this run's own snapshot bounds. The 'all' niche has
+  // the whole catalogue, so its panel is the one to trust: it is remembered and reused
+  // by the niche runs that follow, whose own panels are too small on their own.
+  let trend = computeTrendFactors(products, snapMap, new Date());
+  if (nicheSlug === 'all') {
+    trendCache = { trend, timestamp: Date.now() };
+    console.log(
+      `    trend factor all:${days} — global ${trend.global.toFixed(2)} from ${trend.n} products` +
+      (trend.n < TREND_MIN_PANEL ? ' (panel too small, factor 1)' : '') +
+      `; niches ${Object.entries(trend.byNiche).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')}`,
+    );
+  } else if (trendCache && Date.now() - trendCache.timestamp < CACHE_TTL) {
+    trend = trendCache.trend;
+  }
   const enriched = products.map((p) => {
     const videos = videoMap[p.product_id] || [];
     const snapshots = snapMap[p.product_id] || [];
     const metrics = estimateProductMetrics(
       p, videos, days, medianPrice, snapshots, viewStats.get(String(p.product_id)),
       viewsUnknown.has(String(p.product_id)),
+      FITTED_CALIBRATION, KALO_CALIBRATION, trend,
     );
     // Get top 5 video thumbnails — fall back to product image if video has no cover
     const topVideos = videos.slice(0, 5).map((v: any) => ({
@@ -1084,6 +1158,12 @@ interface WindowRevenue {
   errorBandPct: number | null;
   /** Measured sales rate over this many days (estimateBasis "averaged"); null otherwise. */
   averagedOverDays?: number | null;
+  /** Units were scaled by this sales-pace factor (averaged figures only); null otherwise. */
+  trendFactor?: number | null;
+  /** Revenue = units x price x this. */
+  realizedPriceFactor?: number | null;
+  /** Set (YYYY-MM-DD) when the figure is 'not tracked since': units and revenue are not figures. */
+  staleSince?: string | null;
 }
 
 /**
@@ -1122,6 +1202,9 @@ async function withCompanionWindows(
         hasRealPrice: p?.metrics?.hasRealPrice === true,
         errorBandPct: p?.metrics?.errorBandPct ?? null,
         averagedOverDays: p?.metrics?.averagedOverDays ?? null,
+        trendFactor: p?.metrics?.trendFactor ?? null,
+        realizedPriceFactor: p?.metrics?.realizedPriceFactor ?? null,
+        staleSince: p?.metrics?.staleSince ?? null,
       });
     }
     byWindow.set(d, m);
@@ -1138,6 +1221,9 @@ async function withCompanionWindows(
           hasRealPrice: r?.metrics?.hasRealPrice === true,
           errorBandPct: r?.metrics?.errorBandPct ?? null,
           averagedOverDays: r?.metrics?.averagedOverDays ?? null,
+          trendFactor: r?.metrics?.trendFactor ?? null,
+          realizedPriceFactor: r?.metrics?.realizedPriceFactor ?? null,
+          staleSince: r?.metrics?.staleSince ?? null,
         };
       } else {
         windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;
@@ -1160,6 +1246,7 @@ async function withCompanionWindows(
               ? 'heuristic'
               : r.metrics?.estimateBasis,
           averagedOverDays: null,
+          trendFactor: null,
           errorBandPct: null,
         }
       : r.metrics;

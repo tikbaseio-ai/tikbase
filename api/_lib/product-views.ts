@@ -34,6 +34,9 @@ interface WindowRevenue {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
   averagedOverDays?: number | null;
+  trendFactor?: number | null;
+  realizedPriceFactor?: number | null;
+  staleSince?: string | null;
 }
 
 /** Same `windows` shape /api/top-products attaches, so the table renders either. */
@@ -44,6 +47,9 @@ function windowOf(p: any): WindowRevenue {
     hasRealDelta: p?.metrics?.hasRealDelta === true,
     hasRealPrice: p?.metrics?.hasRealPrice === true,
     averagedOverDays: p?.metrics?.averagedOverDays ?? null,
+    trendFactor: p?.metrics?.trendFactor ?? null,
+    realizedPriceFactor: p?.metrics?.realizedPriceFactor ?? null,
+    staleSince: p?.metrics?.staleSince ?? null,
   };
 }
 

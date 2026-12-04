@@ -4,6 +4,7 @@
  * covered here too.
  */
 import test from 'node:test';
+import { REALIZED_PRICE_FACTOR_DEFAULT } from '../api/_lib/estimator-rules';
 import assert from 'node:assert/strict';
 import { estimateProductMetrics } from '../api/top-products';
 import {
@@ -63,7 +64,7 @@ test('estimator: an active ratio scales a modeled figure and drops its error ban
   assert.equal(m.estPeriodUnitsSold, (base.estPeriodUnitsSold as number) * 2);
   assert.equal(m.errorBandPct, null);
   assert.equal(m.hasRealDelta, false);
-  assert.equal(m.estRevenue, (m.estPeriodUnitsSold as number) * 10);
+  assert.equal(m.estRevenue, (m.estPeriodUnitsSold as number) * 10 * REALIZED_PRICE_FACTOR_DEFAULT);
 });
 
 test('estimator: a measured snapshot delta is never calibrated', () => {

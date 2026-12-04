@@ -18,6 +18,7 @@ import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibr
 import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
 import { reconcileWindows } from './_lib/window-sanity.js';
 import { latestPairRate, resolvePrice, snapshotIsFresh } from './_lib/estimator-rules.js';
+import { latestSnapshotDate } from './_lib/last-measured.js';
 import { KALO_CALIBRATION, applyCalibration, calibrationActive, type KaloCalibration } from './_lib/kalo-calibration.js';
 
 interface CachedResult {
@@ -267,6 +268,8 @@ export function estimateProductMetrics(
   // sold_count is cumulative (monotonic), take the higher of the two. Feeds the
   // maxFraction caps and the displayed lifetime-sold — same snapshot-fallback
   // idea as the price fallback below.
+  // Date of the newest snapshot behind this product's numbers (the "last measured" chip).
+  const lastMeasured = latestSnapshotDate(snapshots);
   const soldCount = (() => {
     const base = product.sold_count || 0;
     if (!snapshots?.length) return base;
@@ -477,6 +480,7 @@ export function estimateProductMetrics(
       hasRealDelta: false,
       estimateBasis: null,
       averagedOverDays: null,
+      lastMeasured,
       priceFlag: resolvedPrice.flag,
       errorBandPct: null,
       daysActive,
@@ -510,6 +514,7 @@ export function estimateProductMetrics(
       hasRealDelta,
       estimateBasis: keepsWithoutViews ? estimateBasis : null,
       averagedOverDays: keepsWithoutViews ? averagedOverDays : null,
+      lastMeasured,
       priceFlag: resolvedPrice.flag,
       errorBandPct: null,
       daysActive,
@@ -528,6 +533,7 @@ export function estimateProductMetrics(
     hasRealDelta,
     estimateBasis,
     averagedOverDays,
+    lastMeasured,
     priceFlag: resolvedPrice.flag,
     errorBandPct,
     daysActive,
@@ -1157,7 +1163,7 @@ async function withCompanionWindows(
           errorBandPct: null,
         }
       : r.metrics;
-    return { ...r, metrics, windows: fixed };
+    return { ...r, metrics, windows: fixed, last_measured: r?.metrics?.lastMeasured ?? null };
   });
 }
 

@@ -27,6 +27,7 @@ import {
   Video, Users, Eye, Percent, BadgeDollarSign, ShoppingBag,
 } from 'lucide-react';
 import { decodeRouteParam } from '@/lib/route-param';
+import { LastMeasuredChip } from '@/components/LastMeasuredChip';
 
 interface WindowStats {
   videos: number;
@@ -73,6 +74,7 @@ interface DetailData {
     rating: number | null;
     review_count: number;
     first_seen: string | null;
+    last_measured?: string | null;
   };
   windows: { 7: WindowStats | null; 30: WindowStats | null };
   totals: { videos: number; creators: number; views: number };
@@ -253,6 +255,7 @@ export default function ProductDetailPage() {
                 {p.original_price != null && p.sale_price != null && p.original_price > p.sale_price && (
                   <span className="pb-1 font-mono text-base text-muted-foreground line-through">${p.original_price.toFixed(2)}</span>
                 )}
+                <LastMeasuredChip date={p.last_measured} className="mb-1.5" />
               </div>
 
               <dl className="mt-6 grid grid-cols-3 gap-3">

@@ -34,6 +34,7 @@ interface WindowRevenue {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
   averagedOverDays?: number | null;
+  calibrationRatio?: number | null;
 }
 
 /** Same `windows` shape /api/top-products attaches, so the table renders either. */
@@ -44,6 +45,7 @@ function windowOf(p: any): WindowRevenue {
     hasRealDelta: p?.metrics?.hasRealDelta === true,
     hasRealPrice: p?.metrics?.hasRealPrice === true,
     averagedOverDays: p?.metrics?.averagedOverDays ?? null,
+    calibrationRatio: p?.metrics?.calibrationRatio ?? null,
   };
 }
 

@@ -30,6 +30,8 @@ export interface WindowFigure {
   errorBandPct?: number | null;
   /** Set when the units are a measured rate over this many days (basis "averaged"). */
   averagedOverDays?: number | null;
+  /** Set when the units were scaled by a fitted calibration ratio. */
+  calibrationRatio?: number | null;
   /** Set when this figure was changed to make the windows consistent. */
   adjusted?: boolean;
 }
@@ -54,6 +56,7 @@ function withUnits<T extends WindowFigure>(w: T, units: number, unitPrice: numbe
     errorBandPct: null,
     // No longer the rate the snapshots produced, so it stops saying "averaged".
     averagedOverDays: null,
+    calibrationRatio: null,
     adjusted: true,
   };
 }

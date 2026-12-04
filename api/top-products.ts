@@ -16,8 +16,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
 import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
 import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
+import { applyUnitCalibration, loadUnitCalibration, EMPTY_CALIBRATION, type UnitCalibration } from './_lib/estimator-calibration.js';
 import { reconcileWindows } from './_lib/window-sanity.js';
-import { latestPairRate, resolvePrice, snapshotIsFresh } from './_lib/estimator-rules.js';
+import { latestPairRate, resolveRealizedPrice, snapshotIsFresh } from './_lib/estimator-rules.js';
 import { KALO_CALIBRATION, applyCalibration, calibrationActive, type KaloCalibration } from './_lib/kalo-calibration.js';
 
 interface CachedResult {
@@ -248,6 +249,9 @@ export function estimateProductMetrics(
   calibration: CalibrationArtifact | null = FITTED_CALIBRATION,
   // Identity and off in the shipped config (api/_lib/kalo-calibration.ts).
   kaloCalibration: KaloCalibration = KALO_CALIBRATION,
+  // Fitted per-bucket ratios from the database (api/_lib/estimator-calibration.ts).
+  // Empty means identity, which is also what every existing caller gets.
+  unitCal: UnitCalibration = EMPTY_CALIBRATION,
 ) {
   const now = new Date();
   const daysActive = firstSeenDaysActive(product, snapshots, now);
@@ -289,7 +293,7 @@ export function estimateProductMetrics(
   // prices differ by more than 3x the lower one is used, and an absurd price is
   // treated as missing, so the figure falls back to the category median and says
   // so (hasRealPrice false) instead of multiplying units by a data error.
-  const resolvedPrice = resolvePrice(product.sale_price, latestSnapPrice);
+  const resolvedPrice = resolveRealizedPrice(product.sale_price, snapshots, now);
   const price = resolvedPrice.price ?? 0;
   const effectivePrice = price > 0 ? price : categoryMedianPrice;
   const hasRealPrice = price > 0;
@@ -461,6 +465,27 @@ export function estimateProductMetrics(
     }
   }
 
+  // Per-bucket calibration against reference data (api/_lib/estimator-calibration.ts).
+  // Only an averaged or heuristic (modeled) figure that is above zero; a measured
+  // delta is never touched. The ratio is reported so the UI can say so.
+  let calibrationRatio: number | null = null;
+  if (!hasRealDelta && estPeriodUnitsSold > 0) {
+    const hit = applyUnitCalibration(unitCal, {
+      windowDays: periodDays,
+      basis: estimateBasis,
+      overDays: averagedOverDays,
+      category: product.niche_slug ?? null,
+      price: hasRealPrice ? price : null,
+      rawUnits: estPeriodUnitsSold,
+      now,
+    });
+    if (hit) {
+      estPeriodUnitsSold = hit.units;
+      calibrationRatio = Math.round(hit.ratio * 100) / 100;
+      errorBandPct = null;
+    }
+  }
+
   // Final sanity pass on the unit figure, whichever branch produced it.
   //   - not a finite, non-negative number -> null (no figure), never garbage;
   //   - more units in a window than the product has ever sold is impossible, so
@@ -477,6 +502,7 @@ export function estimateProductMetrics(
       hasRealDelta: false,
       estimateBasis: null,
       averagedOverDays: null,
+      calibrationRatio: null,
       priceFlag: resolvedPrice.flag,
       errorBandPct: null,
       daysActive,
@@ -489,6 +515,7 @@ export function estimateProductMetrics(
     hasRealDelta = false;
     if (estimateBasis === 'measured' || estimateBasis === 'averaged') estimateBasis = 'heuristic';
     averagedOverDays = null;
+    calibrationRatio = null;
     errorBandPct = null;
   }
 
@@ -510,6 +537,7 @@ export function estimateProductMetrics(
       hasRealDelta,
       estimateBasis: keepsWithoutViews ? estimateBasis : null,
       averagedOverDays: keepsWithoutViews ? averagedOverDays : null,
+      calibrationRatio: keepsWithoutViews ? calibrationRatio : null,
       priceFlag: resolvedPrice.flag,
       errorBandPct: null,
       daysActive,
@@ -528,6 +556,7 @@ export function estimateProductMetrics(
     hasRealDelta,
     estimateBasis,
     averagedOverDays,
+    calibrationRatio,
     priceFlag: resolvedPrice.flag,
     errorBandPct,
     daysActive,
@@ -976,12 +1005,14 @@ export async function computeTopProducts(
   // Per-window creator competition, one aggregate for the whole table.
   const windowStats = await loadWindowStats(days);
 
+  const unitCal = await loadUnitCalibration(supabase);
   const enriched = products.map((p) => {
     const videos = videoMap[p.product_id] || [];
     const snapshots = snapMap[p.product_id] || [];
     const metrics = estimateProductMetrics(
       p, videos, days, medianPrice, snapshots, viewStats.get(String(p.product_id)),
       viewsUnknown.has(String(p.product_id)),
+      FITTED_CALIBRATION, KALO_CALIBRATION, unitCal,
     );
     // Get top 5 video thumbnails — fall back to product image if video has no cover
     const topVideos = videos.slice(0, 5).map((v: any) => ({
@@ -1078,6 +1109,8 @@ interface WindowRevenue {
   errorBandPct: number | null;
   /** Measured sales rate over this many days (estimateBasis "averaged"); null otherwise. */
   averagedOverDays?: number | null;
+  /** Units were scaled by this fitted ratio (api/_lib/estimator-calibration.ts); null otherwise. */
+  calibrationRatio?: number | null;
 }
 
 /**
@@ -1116,6 +1149,7 @@ async function withCompanionWindows(
         hasRealPrice: p?.metrics?.hasRealPrice === true,
         errorBandPct: p?.metrics?.errorBandPct ?? null,
         averagedOverDays: p?.metrics?.averagedOverDays ?? null,
+        calibrationRatio: p?.metrics?.calibrationRatio ?? null,
       });
     }
     byWindow.set(d, m);
@@ -1132,6 +1166,7 @@ async function withCompanionWindows(
           hasRealPrice: r?.metrics?.hasRealPrice === true,
           errorBandPct: r?.metrics?.errorBandPct ?? null,
           averagedOverDays: r?.metrics?.averagedOverDays ?? null,
+          calibrationRatio: r?.metrics?.calibrationRatio ?? null,
         };
       } else {
         windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;
@@ -1154,6 +1189,7 @@ async function withCompanionWindows(
               ? 'heuristic'
               : r.metrics?.estimateBasis,
           averagedOverDays: null,
+          calibrationRatio: null,
           errorBandPct: null,
         }
       : r.metrics;

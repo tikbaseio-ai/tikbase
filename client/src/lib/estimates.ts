@@ -31,6 +31,7 @@ export interface ProductEstimates {
   /** With estimateBasis "averaged": the units are a measured sales rate from snapshots
    *  this many days apart, scaled to the window. Not a measurement of the window. */
   averagedOverDays?: number | null;
+  calibrationRatio?: number | null;
   /** The view-stats read failed for this product. Its view fields are unknown,
    *  not zero, and any estimate present came from a measured snapshot delta. */
   viewsUnknown?: boolean;

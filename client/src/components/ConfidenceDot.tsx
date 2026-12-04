@@ -22,6 +22,7 @@ export function ConfidenceDot({
   hasRealPrice,
   errorBandPct,
   averagedOverDays,
+  calibrationRatio,
 }: {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
@@ -30,18 +31,23 @@ export function ConfidenceDot({
   errorBandPct?: number | null;
   /** Units are a measured sales rate from snapshots this many days apart, scaled to the window. */
   averagedOverDays?: number | null;
+  /** Units were then scaled by this fitted ratio, so the figure is an adjusted estimate. */
+  calibrationRatio?: number | null;
 }) {
   const averaged = !hasRealDelta && averagedOverDays != null && averagedOverDays > 0;
   const band = !hasRealDelta && errorBandPct != null ? `, about +/-${errorBandPct}%` : '';
-  const priceNote = hasRealPrice ? ' Price is the listed price.' : ' Price estimated from the category median.';
+  const priceNote = hasRealPrice ? ' Revenue uses the lowest recent listed price, a proxy for what buyers paid.' : ' Price estimated from the category median.';
+  const calNote = calibrationRatio != null && calibrationRatio > 0
+    ? ` Adjusted x${calibrationRatio.toFixed(2)} for how fast products like this are selling now, fitted against reference data. An estimate, not a measurement.`
+    : '';
   const title = averaged
-    ? `${averagedLabel(averagedOverDays!)}: units sold are the measured sales rate between two snapshots ${Math.round(averagedOverDays!)} days apart, scaled to this window. Not a measurement of the window itself.${priceNote}`
+    ? `${averagedLabel(averagedOverDays!)}: units sold are the measured sales rate between two snapshots ${Math.round(averagedOverDays!)} days apart, scaled to this window. Not a measurement of the window itself.${calNote}${priceNote}`
     : hasRealDelta
     ? `Measured: units sold came from a real day-over-day sales snapshot.${
-        hasRealPrice ? ' Price is the listed price.' : ' Price estimated from the category median.'
+        hasRealPrice ? ' Revenue uses the lowest recent listed price.' : ' Price estimated from the category median.'
       }`
-    : `Modeled${band}: units sold estimated from video views, no usable sales snapshot for this window yet.${
-        hasRealPrice ? ' Price is the listed price.' : ' Price also estimated from the category median.'
+    : `Modeled${band}: units sold estimated from video views, no usable sales snapshot for this window yet.${calNote}${
+        hasRealPrice ? ' Revenue uses the lowest recent listed price.' : ' Price also estimated from the category median.'
       }`;
 
   return (

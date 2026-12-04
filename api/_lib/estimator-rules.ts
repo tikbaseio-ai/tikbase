@@ -163,3 +163,63 @@ export function resolvePrice(
   if (only != null) return { price: only, flag: droppedAbsurd ? 'absurd_dropped' : null };
   return { price: null, flag: droppedAbsurd ? 'absurd_dropped' : null };
 }
+
+// ---- Realized price ---------------------------------------------------------
+
+/** How far back a snapshot price still describes what buyers recently paid. */
+export const REALIZED_PRICE_LOOKBACK_DAYS = 150;
+/** How many of the newest snapshot prices are considered. */
+export const REALIZED_PRICE_POINTS = 3;
+/** The realized price must be at least this far below the listed one to be flagged. */
+export const REALIZED_PRICE_FLAG_GAP = 0.03;
+
+export type RealizedPriceFlag = PriceFlag | 'realized_low';
+
+export interface RealizedPrice {
+  price: number | null;
+  flag: RealizedPriceFlag;
+}
+
+/**
+ * The price a revenue figure is multiplied by: a proxy for what buyers actually paid.
+ *
+ * Revenue is units x price, and the price that matters is the one in force while the
+ * units sold. The stored `sale_price` is frozen at discovery, and the newest
+ * snapshot's price is today's minimum SKU price, which jumps with promotions and
+ * with which variant is cheapest. Against Kalodata's realized price (its revenue
+ * divided by its units) on 21 matched top products, the lower of the recent
+ * snapshot prices was off by a median of 9%, against 36% for `resolvePrice` alone
+ * and 37% for the newest snapshot. See the PR body for the table.
+ *
+ * Rule: start from resolvePrice(stored, newest snapshot price), then take the lowest
+ * of that and the newest REALIZED_PRICE_POINTS valid snapshot prices dated within
+ * REALIZED_PRICE_LOOKBACK_DAYS. Absurd prices (> ABSURD_PRICE_USD) never count.
+ * It only changes the number revenue is multiplied by. The listed price shown on
+ * cards and product pages is read from the products table and is untouched.
+ */
+export function resolveRealizedPrice(
+  stored: unknown,
+  snapshots: SnapshotPoint[] | null | undefined,
+  now: Date,
+): RealizedPrice {
+  const sorted = [...(snapshots ?? [])].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
+  const newestPrice = (() => {
+    const p = Number(sorted[sorted.length - 1]?.sale_price);
+    return Number.isFinite(p) && p > 0 ? p : null;
+  })();
+  const base = resolvePrice(stored, newestPrice);
+  const cutoff = now.getTime() - REALIZED_PRICE_LOOKBACK_DAYS * DAY_MS;
+  const recent: number[] = [];
+  for (let i = sorted.length - 1; i >= 0 && recent.length < REALIZED_PRICE_POINTS; i--) {
+    const s = sorted[i];
+    const p = Number(s.sale_price);
+    if (!Number.isFinite(p) || p <= 0 || isAbsurd(p)) continue;
+    if (Date.parse(s.snapshot_date) < cutoff) break;
+    recent.push(p);
+  }
+  if (recent.length === 0) return { price: base.price, flag: base.flag };
+  const lowest = Math.min(...recent);
+  if (base.price == null) return { price: lowest, flag: base.flag };
+  if (lowest < base.price * (1 - REALIZED_PRICE_FLAG_GAP)) return { price: lowest, flag: 'realized_low' };
+  return { price: base.price, flag: base.flag };
+}

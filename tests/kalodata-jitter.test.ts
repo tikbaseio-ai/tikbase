@@ -115,6 +115,19 @@ test('precision is plausible: 3 significant figures, whole units', () => {
   assert.equal(jitterValue(0.78, 'growth', 1.0317), 0.805);
 });
 
+test('at the edge of the bounds a figure still has 3 significant figures, rounded inward', () => {
+  assert.equal(jitterValue(11290000, 'revenue', 0.94), 10700000);
+  assert.equal(jitterValue(11290000, 'revenue', 1.06), 11900000);
+  for (let i = 0; i < 2000; i++) {
+    const raw = 1000000 + i * 7919;
+    for (const m of [0.94, 1.06]) {
+      const v = jitterValue(raw, 'revenue', m);
+      assert.equal(v, Number(v.toPrecision(3)), `${raw} * ${m} -> ${v}`);
+      assert.ok(within(v, raw));
+    }
+  }
+});
+
 test('a row: revenue, units, followers and growth change; commission and identity do not', () => {
   const p = jitterRow(productRow(1), SALT);
   assert.notEqual(p.revenue, 11070000);

@@ -124,7 +124,7 @@ export function pickTypes(references: Reference[], want = 5): Slot[] {
     out.push({ type: r.type, reference: r });
     if (out.length === want) return out;
   }
-  for (const t of ['question', 'pov', 'secret', 'social-proof', 'warning', 'list', 'story'] as HookType[]) {
+  for (const t of ['question', 'pov', 'secret', 'social-proof', 'callout', 'warning', 'demo', 'list', 'story'] as HookType[]) {
     if (out.length === want) break;
     if (!seen.has(t)) {
       seen.add(t);
@@ -144,6 +144,8 @@ const WHY: Record<HookType, string> = {
   secret: 'A discovery framing promises something the viewer did not know.',
   story: 'A personal story is the lowest-friction way to introduce a product.',
   list: 'A numbered promise sets a clear length, so people stay to the end.',
+  callout: 'Naming who it is for makes the right viewer stop.',
+  demo: 'Showing the result before explaining it earns the next ten seconds.',
   other: 'A direct statement of the result.',
 };
 
@@ -173,6 +175,10 @@ export function hookLine(type: HookType, p: ProductFacts): string {
       return `I bought ${name} and I did not expect [your honest result].`;
     case 'list':
       return `3 reasons ${name} is worth it, and number 2 surprised me.`;
+    case 'callout':
+      return `If [the problem ${name} fixes] sounds like you, watch this.`;
+    case 'demo':
+      return `Watch what ${name} does in about ten seconds.`;
     default:
       return `This is ${name}, and here is what it does for me.`;
   }

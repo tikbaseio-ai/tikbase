@@ -48,6 +48,11 @@ test('classifyHook by fixed rules', () => {
   assert.equal(classifyHook('Stop buying cheap blenders'), 'warning');
   assert.equal(classifyHook('These coupons are insane right now'), 'deal');
   assert.equal(classifyHook('5 reasons you need this'), 'list');
+  assert.equal(classifyHook('If you do 25 leg raises a day, your waist will get tighter.'), 'callout');
+  assert.equal(classifyHook('Okay moms, let me put you on something.'), 'callout');
+  assert.equal(classifyHook("I wanna show you something. Go like this."), 'demo');
+  assert.equal(classifyHook("I get so many questions about the bras that I wear."), 'story');
+  assert.equal(classifyHook('Not one, not two, not three, but six bags.'), 'deal');
   assert.equal(classifyHook('hello there friend'), 'other');
 });
 

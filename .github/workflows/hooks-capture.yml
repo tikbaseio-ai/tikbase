@@ -1,0 +1,39 @@
+name: Capture video hooks
+
+# Fills video_hooks from public TikTok video pages. No ScrapeCreators calls, no
+# credits. Manual only until a run from a GitHub runner proves TikTok serves the
+# page to that IP; the script aborts after 15 straight failures if it does not.
+on:
+  workflow_dispatch:
+    inputs:
+      niche:
+        description: "One niche slug, or blank for all"
+        required: false
+        default: ""
+      per_niche:
+        description: "Videos per niche"
+        required: false
+        default: "40"
+
+concurrency:
+  group: hooks-capture
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Capture hooks
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NICHE: ${{ inputs.niche }}
+          PER_NICHE: ${{ inputs.per_niche }}
+        run: npx tsx pipeline/hooks-capture.ts --niche="$NICHE" --per="$PER_NICHE" 

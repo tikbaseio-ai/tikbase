@@ -1,9 +1,9 @@
 -- kalodata_cache: a private store for the daily Kalodata CSV pairs.
 --
--- NOT APPLIED. Written 2026-12-01 as part of the Kalodata blend PR. Nobody has
--- run this against production (project ntapskfgodvynlfyulnv); S approves the
--- apply. When it is applied, add the applied date here, as the other files in
--- this folder do.
+-- APPLIED to production (project ntapskfgodvynlfyulnv) on 2026-12-02 (UTC), with
+-- 20 product and 10 creator rows loaded for 2026-12-01. The unique key was
+-- widened to include window_key by 2026-12-04-kalodata-cache-window-key.sql.
+-- The psql line below is how it was written to be run; kept for a rebuild.
 --
 --   psql "$SUPABASE_DB_POOLER_URL" -v ON_ERROR_STOP=1 \
 --     -f migrations/manual/2026-12-01-kalodata-cache.sql

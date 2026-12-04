@@ -402,8 +402,8 @@ export function loadKalodataCsv(dir) {
  */
 export async function loadFromDb(supabase) {
   const must = (r, what) => { if (r.error) throw new Error(`${what}: ${r.error.message}`); return r.data || []; };
-  const kp = must(await supabase.from('kalodata_cache').select('*').eq('entity_type', 'product').order('source_date', { ascending: false }).limit(200), 'kalodata_cache products');
-  const kc = must(await supabase.from('kalodata_cache').select('*').eq('entity_type', 'creator').order('source_date', { ascending: false }).limit(200), 'kalodata_cache creators');
+  const kp = must(await supabase.from('kalodata_cache').select('*').eq('entity_type', 'product').eq('window_key', 'last_30d').order('source_date', { ascending: false }).limit(200), 'kalodata_cache products');
+  const kc = must(await supabase.from('kalodata_cache').select('*').eq('entity_type', 'creator').eq('window_key', 'last_30d').order('source_date', { ascending: false }).limit(200), 'kalodata_cache creators');
   const newest = (rows) => { const d = rows[0]?.source_date; return { date: d ? String(d) : null, rows: rows.filter((r) => String(r.source_date) === String(d)) }; };
   const P = newest(kp), C = newest(kc);
   const ids = P.rows.map((r) => r.product_id).filter(Boolean);

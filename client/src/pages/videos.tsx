@@ -104,9 +104,9 @@ export default function VideosPage() {
         title="Top Videos"
         subtitle={
           <span className="inline-flex items-center gap-1.5">
-            The most-viewed TikTok Shop videos, ranked and refreshed nightly
+            TikTok Shop videos ranked by views per day, refreshed nightly
             <InfoTip size={14}>
-              The most-viewed TikTok videos selling a product, within your chosen
+              Ranked by views per day, for videos selling a product, within your chosen
               category and timeframe. Tap a video for the creator, the product and
               the numbers. Save any video to your shortlist.
             </InfoTip>

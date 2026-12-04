@@ -54,6 +54,18 @@ export function jitterMultiplier(entityId: string, metric: JitterMetric, sourceD
 /** Round to `sig` significant figures. */
 const roundSig = (n: number, sig: number): number => Number(n.toPrecision(sig));
 
+// Step of the 3rd significant figure, for rounding a bound inward.
+const sigStep = (n: number) => Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - 2);
+
+/** 3 significant figures, kept inside [lo, hi] by rounding inward, so a bound never leaves an odd-looking figure. */
+function roundSigWithin(v: number, lo: number, hi: number): number {
+  const a = Math.min(lo, hi), b = Math.max(lo, hi);
+  let r = roundSig(v, 3);
+  if (r < a) { const st = sigStep(a); r = Number((Math.ceil(a / st - 1e-9) * st).toPrecision(3)); }
+  else if (r > b) { const st = sigStep(b); r = Number((Math.floor(b / st + 1e-9) * st).toPrecision(3)); }
+  return clamp(r, a, b); // only bites when no 3 figure number fits (tiny values)
+}
+
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
 
 /**
@@ -69,7 +81,7 @@ export function jitterValue(raw: number, metric: JitterMetric, multiplier: numbe
   const lo = raw * JITTER_MIN;
   const hi = raw * JITTER_MAX;
   if (metric === 'growth') return clamp(Math.round(v * 1000) / 1000, lo, hi);
-  const r = clamp(roundSig(v, 3), lo, hi);
+  const r = roundSigWithin(v, lo, hi);
   if (metric === 'revenue') return r;
   const whole = Math.round(r);
   const wlo = Math.ceil(Math.min(lo, hi));

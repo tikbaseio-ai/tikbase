@@ -14,6 +14,7 @@ const FEATURE_MESSAGES: Record<string, string> = {
   export: 'Unlock CSV export of any product view',
   product_chart: 'Unlock the product sales chart and the full creator breakdown',
   video_detail: 'Unlock full video analytics and creator data',
+  scripts: 'Unlock every hook, every category and the script writer',
   default: 'Unlock full access to TikBase analytics',
 };
 

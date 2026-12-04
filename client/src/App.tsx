@@ -25,6 +25,7 @@ import BrandProfilePage from "@/pages/brand-profile";
 import ProductDetailPage from "@/pages/product-detail";
 import ProductsPage from "@/pages/products";
 import SavedPage from "@/pages/saved";
+import ScriptsPage from "@/pages/scripts";
 import PlansPage from "@/pages/plans";
 import BillingPage from "@/pages/billing";
 import SettingsPage from "@/pages/settings";
@@ -112,6 +113,8 @@ function DashboardLayout() {
                   'name:<shop>', and shop names contain spaces and slashes. */}
               <Route path="/dashboard/brand/:sellerId" component={BrandProfilePage} />
               <Route path="/dashboard/saved" component={SavedPage} />
+              <Route path="/dashboard/scripts" component={ScriptsPage} />
+              <Route path="/dashboard/scripts/:productId" component={ScriptsPage} />
               <Route path="/dashboard/plans" component={PlansPage} />
               <Route path="/dashboard/billing" component={BillingPage} />
               <Route path="/dashboard/settings" component={SettingsPage} />

@@ -19,11 +19,12 @@ import { formatKalodataPercent, kalodataKind, kalodataNote, showsOurs, sourceKin
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { ScriptButton } from '@/components/ScriptPanel';
+import { SCRIPT_PRODUCT_KEY, scriptsPath } from '@/lib/scripts';
 import { ProductSalesChart } from '@/components/ProductSalesChart';
 import { Thumb } from '@/components/Thumb';
 import { UpgradeCard, LockedPreview } from '@/components/UpgradeCard';
 import {
-  ArrowLeft, ExternalLink, Lock, PackageSearch, AlertCircle, Play, Flame,
+  ArrowLeft, ExternalLink, PenLine, Lock, PackageSearch, AlertCircle, Play, Flame,
   Video, Users, Eye, Percent, BadgeDollarSign, ShoppingBag,
 } from 'lucide-react';
 import { decodeRouteParam } from '@/lib/route-param';
@@ -284,6 +285,14 @@ export default function ProductDetailPage() {
                     {isPaid ? <ExternalLink size={16} /> : <Lock size={15} />} View on TikTok Shop
                   </a>
                 )}
+                <Link
+                  href={scriptsPath(p.product_id)}
+                  onClick={() => { try { sessionStorage.setItem(SCRIPT_PRODUCT_KEY, JSON.stringify({ id: p.product_id, title: p.title })); } catch { /* private mode */ } }}
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-card-border bg-card px-5 text-[15px] font-semibold text-foreground no-underline shadow-soft"
+                  data-testid="product-detail-write-script"
+                >
+                  <PenLine size={16} /> Write a script
+                </Link>
                 <div className="rounded-full border border-card-border bg-card shadow-soft">
                   <SaveButton
                     saved={saved}

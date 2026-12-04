@@ -17,21 +17,24 @@ export function SourceTag({
   kind,
   url,
   title,
+  label,
   className = '',
 }: {
   kind: SourceKind;
   url?: string | null;
   title?: string;
+  /** Replaces the kind's word, e.g. "Averaged over 12 days". The tone stays the kind's. */
+  label?: string;
   className?: string;
 }) {
   const href = kind === 'kalodata' ? safeKalodataUrl(url) : null;
   return (
-    <span className={`inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${className}`} data-testid={`source-${kind}`}>
+    <span className={`inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${className}`} data-testid={label ? 'source-averaged' : `source-${kind}`}>
       <span
         title={title}
         className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium leading-4 ${TONE[kind]} ${title ? 'cursor-help' : ''}`}
       >
-        {SOURCE_LABEL[kind]}
+        {label ?? SOURCE_LABEL[kind]}
       </span>
       {href && (
         <a

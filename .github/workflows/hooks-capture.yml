@@ -1,9 +1,14 @@
 name: Capture video hooks
 
 # Fills video_hooks from public TikTok video pages. No ScrapeCreators calls, no
-# credits. Manual only until a run from a GitHub runner proves TikTok serves the
-# page to that IP; the script aborts after 15 straight failures if it does not.
+# credits. A manual run on 2026-12-04 from a GitHub runner fetched 12 of 12 pages
+# (0 blocked), so it also runs nightly, at 14:17 UTC, well after the refresh
+# (06:00 UTC, about 3.5 hours). The script aborts after 15 straight failures if
+# TikTok ever blocks the runner IP, so a block shows up as a red run, not as junk
+# rows. Only new candidates are fetched, so a nightly run is small.
 on:
+  schedule:
+    - cron: "17 14 * * *"
   workflow_dispatch:
     inputs:
       niche:

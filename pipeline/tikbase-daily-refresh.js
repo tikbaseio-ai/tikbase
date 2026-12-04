@@ -35,6 +35,7 @@ import {
   splitRotation,
   soldCountFills,
 } from "./product-merge.js";
+import { cleanTitle, cleanPrice } from "./clean-fields.js";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
@@ -1838,7 +1839,7 @@ async function phase4() {
       }
 
       // Fill price if available
-      if (price != null && parseFloat(price) > 0) {
+      if (price != null && cleanPrice(parseFloat(price)) != null) {
         updateFields.sale_price = parseFloat(price);
         hasUpdate = true;
       }
@@ -1849,7 +1850,7 @@ async function phase4() {
         hasUpdate = true;
       }
       // Fill other fields
-      if (read.title) { updateFields.title = read.title; hasUpdate = true; }
+      if (read.title) { updateFields.title = cleanTitle(read.title); hasUpdate = true; }
       if (read.imageUrl) { updateFields.image_url = read.imageUrl; hasUpdate = true; }
       if (read.sellerName) { updateFields.seller_name = read.sellerName; hasUpdate = true; }
       if (read.sellerId) { updateFields.seller_id = String(read.sellerId); hasUpdate = true; }

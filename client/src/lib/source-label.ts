@@ -4,15 +4,18 @@
 //   Modeled           our own estimate from views and the revenue model
 //   Kalodata estimate a third party's modelled figure, shown ONLY where we have
 //                     none of our own (api/_lib/kalodata-gap-fill.ts decides that)
+//   Estimate          the same third party figure after display jitter
+//                     (api/_lib/kalodata-jitter.ts): labelled plainly, no source link
 //
 // Pure, so the choice is testable without rendering anything.
 
-export type SourceKind = 'measured' | 'modeled' | 'kalodata';
+export type SourceKind = 'measured' | 'modeled' | 'kalodata' | 'estimate';
 
 export const SOURCE_LABEL: Record<SourceKind, string> = {
   measured: 'Measured',
   modeled: 'Modeled',
   kalodata: 'Kalodata estimate',
+  estimate: 'Estimate',
 };
 
 /** A Kalodata figure as /api/product-trends, /api/product-detail and /api/top-creators send it. */
@@ -28,6 +31,8 @@ export interface KalodataFigure {
   asOf: string;
   /** Normalised window, e.g. last_30d. */
   window: string;
+  /** Display jitter was applied: label it "Estimate", no Kalodata link or name. */
+  jittered?: boolean;
   /** Kalodata-first mode: this figure is the headline, not a gap fill. */
   primary?: boolean;
   /** Kalodata-first mode only: our own figure for the same field, shown as the secondary line. */
@@ -43,6 +48,11 @@ export interface KalodataFigure {
 export function sourceKind(i: { fromKalodata?: boolean; hasRealDelta?: boolean | null }): SourceKind {
   if (i.fromKalodata) return 'kalodata';
   return i.hasRealDelta === true ? 'measured' : 'modeled';
+}
+
+/** The label kind for a figure from the Kalodata read layer: "estimate" once jittered. */
+export function kalodataKind(f: { jittered?: boolean } | null | undefined): SourceKind {
+  return f?.jittered ? 'estimate' : 'kalodata';
 }
 
 /** Only link out to Kalodata itself, over https. Anything else is not rendered as a link. */
@@ -65,6 +75,14 @@ export function windowLabel(window: string): string {
 
 /** Hover text for a Kalodata figure: whose estimate, what window, which file. */
 export function kalodataNote(f: KalodataFigure): string {
+  if (f.jittered) {
+    return (
+      `Estimate for the ${windowLabel(f.window)}, from the list of ${f.asOf}. ` +
+      'It is a modelled figure, not measured by TikBase.' +
+      (f.primary && f.ours ? ' Our own figure is shown below it, separately.' : '') +
+      (f.capped ? ' This value is capped, so the real figure is at least this high.' : '')
+    );
+  }
   return (
     `Kalodata estimate for the ${windowLabel(f.window)}, from their list of ${f.asOf}. ` +
     'It is Kalodata\u2019s own modelled figure, not measured by TikBase, and ' +

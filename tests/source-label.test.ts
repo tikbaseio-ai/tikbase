@@ -11,8 +11,8 @@ const fig = (over: Partial<KalodataFigure> = {}): KalodataFigure => ({
   asOf: '2026-12-01', window: 'last_30d', ...over,
 });
 
-test('labels use the three agreed words', () => {
-  assert.deepEqual(SOURCE_LABEL, { measured: 'Measured', modeled: 'Modeled', kalodata: 'Kalodata estimate' });
+test('labels use the agreed words (jittered Kalodata figures read just "Estimate")', () => {
+  assert.deepEqual(SOURCE_LABEL, { measured: 'Measured', modeled: 'Modeled', kalodata: 'Kalodata estimate', estimate: 'Estimate' });
 });
 
 test('a real delta is Measured; no real delta or unknown is Modeled', () => {

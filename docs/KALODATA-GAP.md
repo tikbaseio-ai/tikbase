@@ -73,3 +73,15 @@ Scores are 1-5; **priority = value x data / effort** read as a rank, not a formu
 - **"New to TikBase", not "New launches".** We hold the date we first saw a product, not its TikTok launch date, and the 2026-07-08 discovery change means first-seen is partly a coverage artefact.
 - **No extra vendor calls.** Everything reads `product_snapshots`, `product_videos` and `rankings_cache`. Trend coverage grows only as fast as the snapshot budget does; raising `DAILY_CALL_BUDGET`'s hot tier improves it with no code change.
 - **Pro gating.** Presets, trend columns, the chart, full creators table and export are Pro. Free keeps the table and sees locks; the server returns 403 or omits the fields, never narrowed numbers.
+
+## Display jitter (KALODATA_JITTER)
+
+On unless `KALODATA_JITTER=off`. Revenue, units, GMV, followers and growth read from
+`kalodata_cache` are shown moved by a deterministic factor in [0.94, 1.06] (never within
+0.5% of 1), rounded to 3 significant figures, and labelled "Estimate" with no Kalodata link.
+The factor is an HMAC of entity id, metric and source_date with `KALODATA_JITTER_SALT`
+(fallback constant if unset), so it is stable across page loads for one source_date.
+Commission rate and a capped growth (">999.9%") are not changed. Positions 1 to 3 of a
+re-ranked list never move; below that, neighbours swap only when the jittered values cross.
+`kalodata_cache` keeps raw values, and the calibration tool reads them raw. Code:
+`api/_lib/kalodata-jitter.ts`, applied in `api/_lib/kalodata-store.ts`.

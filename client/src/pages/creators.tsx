@@ -16,7 +16,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { formatMoney } from '@/lib/format';
 import { SourceTag } from '@/components/SourceTag';
 import { OursLine } from '@/components/OursLine';
-import { kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
+import { kalodataKind, kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
 import { FilterSheet, FilterField, Segmented } from '@/components/FilterSheet';
 
 interface CreatorMetrics {
@@ -155,7 +155,7 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
           {c.kalodata?.followers && (
             <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground" data-testid="creator-followers">
               <span className="font-mono">{c.kalodata.followers.text ?? formatViews(c.kalodata.followers.value)} followers</span>
-              <SourceTag kind="kalodata" url={c.kalodata.followers.url} title={kalodataNote(c.kalodata.followers)} />
+              <SourceTag kind={kalodataKind(c.kalodata.followers)} url={c.kalodata.followers.url} title={kalodataNote(c.kalodata.followers)} />
             </p>
           )}
         </div>
@@ -172,11 +172,11 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
           <p className="mt-1 flex flex-wrap items-center justify-end gap-x-1.5 text-[11px] text-muted-foreground">
             <span>Est. GMV</span>
             {c.kalodata?.gmv?.primary ? (
-              <SourceTag kind="kalodata" url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
+              <SourceTag kind={kalodataKind(c.kalodata.gmv)} url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
             ) : hasGmv ? (
               <SourceTag kind={sourceKind({ hasRealDelta: c.metrics.gmvConfidence >= 1 })} />
             ) : c.kalodata?.gmv ? (
-              <SourceTag kind="kalodata" url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
+              <SourceTag kind={kalodataKind(c.kalodata.gmv)} url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
             ) : null}
           </p>
           {showsOurs(c.kalodata?.gmv) && (

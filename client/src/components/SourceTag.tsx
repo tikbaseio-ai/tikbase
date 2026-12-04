@@ -4,6 +4,7 @@ const TONE: Record<SourceKind, string> = {
   measured: 'bg-primary/12 text-primary-bright',
   modeled: 'bg-warning/10 text-warning',
   kalodata: 'bg-muted text-muted-foreground ring-1 ring-inset ring-border',
+  estimate: 'bg-muted text-muted-foreground ring-1 ring-inset ring-border',
 };
 
 /**

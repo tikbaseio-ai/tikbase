@@ -12,6 +12,7 @@
 // /workspace/tikbase-kalo-plan.md) and this is the switch for it.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { handleKey, type KalodataRow } from './kalodata-gap-fill.js';
+import { jitterEnabled, jitterList, jitterSalt } from './kalodata-jitter.js';
 
 export interface KalodataData {
   /** keyed by products.product_id */
@@ -59,7 +60,11 @@ export function resetKalodataMemo(): void {
 // day figures, so the read layer only ever reads the 30 day window.
 const READ_WINDOW = 'last_30d';
 
-async function newestRows(supabase: SupabaseClient, entity: 'product' | 'creator'): Promise<KalodataRow[]> {
+async function newestRows(
+  supabase: SupabaseClient,
+  entity: 'product' | 'creator',
+  env: Record<string, string | undefined> = process.env,
+): Promise<KalodataRow[]> {
   const newest = await supabase
     .from('kalodata_cache')
     .select('source_date')
@@ -79,7 +84,10 @@ async function newestRows(supabase: SupabaseClient, entity: 'product' | 'creator
     .order('rank', { ascending: true })
     .limit(200);
   if (rows.error) throw new Error(rows.error.message);
-  return ((rows.data as any[]) || []).map(normalize);
+  const raw = ((rows.data as any[]) || []).map(normalize);
+  // Display only: kalodata_cache keeps the raw rows, and calibration reads them
+  // from there, never through this function. KALODATA_JITTER=off turns it off.
+  return jitterEnabled(env) ? jitterList(raw, jitterSalt(env)) : raw;
 }
 
 const num = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -121,7 +129,7 @@ export async function loadKalodata(
   let data = emptyKalodata();
   let ttl = EMPTY_TTL_MS;
   try {
-    const [products, creators] = await Promise.all([newestRows(supabase, 'product'), newestRows(supabase, 'creator')]);
+    const [products, creators] = await Promise.all([newestRows(supabase, 'product', env), newestRows(supabase, 'creator', env)]);
     for (const r of products) if (r.product_id) data.products.set(r.product_id, r);
     for (const r of creators) {
       const k = handleKey(r.handle);

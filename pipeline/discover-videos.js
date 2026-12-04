@@ -326,10 +326,18 @@ async function main() {
     const { error: insertErr } = await supabase
       .from("product_videos")
       .insert(chunk);
-    if (insertErr) {
-      console.error("  [ERROR] Insert:", insertErr.message);
-    } else {
+    if (!insertErr) {
       inserted += chunk.length;
+    } else if (insertErr.code === "23505") {
+      // A duplicate (product_id, video_id) in the chunk fails the whole batch.
+      // Retry row by row so the genuinely new rows still land.
+      for (const row of chunk) {
+        const { error: e2 } = await supabase.from("product_videos").insert(row);
+        if (!e2) inserted++;
+        else if (e2.code !== "23505") console.error("  [WARN] Insert:", e2.message);
+      }
+    } else {
+      console.error("  [ERROR] Insert:", insertErr.message);
     }
   }
 

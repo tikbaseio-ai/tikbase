@@ -147,7 +147,9 @@ function fakeKalodataDb(tables: { rows?: any[]; error?: string }) {
   return client;
 }
 
-const ON = { KALODATA_DISPLAY: 'on' };
+// Jitter is off here: these tests are about which rows are read, and check raw values.
+// The jitter has its own tests (kalodata-jitter.test.ts).
+const ON = { KALODATA_DISPLAY: 'on', KALODATA_JITTER: 'off' };
 
 test('display is off unless KALODATA_DISPLAY=on: no query is made', async () => {
   resetKalodataMemo();

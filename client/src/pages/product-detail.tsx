@@ -15,7 +15,7 @@ import { formatGrowth } from '@/lib/trends';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { SourceTag } from '@/components/SourceTag';
 import { OursLine } from '@/components/OursLine';
-import { formatKalodataPercent, kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
+import { formatKalodataPercent, kalodataKind, kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { ScriptButton } from '@/components/ScriptPanel';
@@ -309,7 +309,7 @@ export default function ProductDetailPage() {
               {data.kalodata?.revenue?.primary ? (
                 <>
                   <span data-testid="gmv-kalodata-primary">{formatMoney(data.kalodata.revenue.value)}</span>
-                  <div className="mt-2 font-sans"><SourceTag kind="kalodata" url={data.kalodata.revenue.url} title={kalodataNote(data.kalodata.revenue)} /></div>
+                  <div className="mt-2 font-sans"><SourceTag kind={kalodataKind(data.kalodata.revenue)} url={data.kalodata.revenue.url} title={kalodataNote(data.kalodata.revenue)} /></div>
                   {showsOurs(data.kalodata.revenue) && (
                     <div className="mt-1 font-sans"><OursLine ours={data.kalodata.revenue.ours} format={formatMoney} /></div>
                   )}
@@ -352,7 +352,7 @@ export default function ProductDetailPage() {
                   <StatTile label="Commission rate" icon={<Percent size={13} />}>
                     {formatKalodataPercent(data.kalodata.commission_rate)}
                     <div className="mt-2 font-sans">
-                      <SourceTag kind="kalodata" url={data.kalodata.commission_rate.url} title={kalodataNote(data.kalodata.commission_rate)} />
+                      <SourceTag kind={kalodataKind(data.kalodata.commission_rate)} url={data.kalodata.commission_rate.url} title={kalodataNote(data.kalodata.commission_rate)} />
                     </div>
                     {showsOurs(data.kalodata.commission_rate) && (
                       <div className="mt-1 font-sans"><OursLine ours={data.kalodata.commission_rate.ours} format={(n) => `${Math.round(n * 1000) / 10}%`} /></div>
@@ -363,7 +363,7 @@ export default function ProductDetailPage() {
                   <StatTile label="Units sold, 30d" icon={<BadgeDollarSign size={13} />}>
                     {compact(data.kalodata.units.value)}
                     <div className="mt-2 font-sans">
-                      <SourceTag kind="kalodata" url={data.kalodata.units.url} title={kalodataNote(data.kalodata.units)} />
+                      <SourceTag kind={kalodataKind(data.kalodata.units)} url={data.kalodata.units.url} title={kalodataNote(data.kalodata.units)} />
                     </div>
                     {showsOurs(data.kalodata.units) && (
                       <div className="mt-1 font-sans"><OursLine ours={data.kalodata.units.ours} format={compact} /></div>
@@ -375,7 +375,7 @@ export default function ProductDetailPage() {
                     {data.kalodata.growth.value >= 0 && !data.kalodata.growth.text?.startsWith('>') ? '+' : ''}
                     {formatKalodataPercent(data.kalodata.growth)}
                     <div className="mt-2 font-sans">
-                      <SourceTag kind="kalodata" url={data.kalodata.growth.url} title={kalodataNote(data.kalodata.growth)} />
+                      <SourceTag kind={kalodataKind(data.kalodata.growth)} url={data.kalodata.growth.url} title={kalodataNote(data.kalodata.growth)} />
                     </div>
                     {showsOurs(data.kalodata.growth) && (
                       <div className="mt-1 font-sans"><OursLine ours={data.kalodata.growth.ours} format={formatGrowth} /></div>

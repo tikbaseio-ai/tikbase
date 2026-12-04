@@ -37,6 +37,8 @@ export interface KalodataRow {
   commission_text: string | null;
   followers: number | null;
   followers_text: string | null;
+  /** Display jitter was applied to this row (api/_lib/kalodata-jitter.ts). Never stored. */
+  jittered?: boolean;
 }
 
 /** One Kalodata figure, with everything the label needs to attribute it. */
@@ -52,6 +54,8 @@ export interface KalodataFigure {
   asOf: string;
   /** Normalised window, e.g. last_30d. */
   window: string;
+  /** Display jitter applied: the UI labels it "Estimate" and shows no Kalodata link. */
+  jittered?: boolean;
 }
 
 export interface ProductMeasured {
@@ -92,6 +96,7 @@ export function figure(
     url: row.kalodata_url,
     asOf: row.source_date,
     window: row.window_key,
+    ...(row.jittered ? { jittered: true } : {}),
   };
 }
 

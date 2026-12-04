@@ -33,6 +33,7 @@ interface WindowRevenue {
   unitsSold: number;
   hasRealDelta: boolean;
   hasRealPrice: boolean;
+  averagedOverDays?: number | null;
 }
 
 /** Same `windows` shape /api/top-products attaches, so the table renders either. */
@@ -42,6 +43,7 @@ function windowOf(p: any): WindowRevenue {
     unitsSold: Number(p?.metrics?.estPeriodUnitsSold) || 0,
     hasRealDelta: p?.metrics?.hasRealDelta === true,
     hasRealPrice: p?.metrics?.hasRealPrice === true,
+    averagedOverDays: p?.metrics?.averagedOverDays ?? null,
   };
 }
 

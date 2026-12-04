@@ -67,6 +67,16 @@ export function safeKalodataUrl(url: string | null | undefined): string | null {
   }
 }
 
+/**
+ * "Averaged over 102 days": the units are a MEASURED sales rate from snapshots that
+ * many days apart, scaled to the window. Not "Measured" (it is not this window's
+ * sales) and not "Modeled" (it is not a guess from views).
+ */
+export function averagedLabel(days: number): string {
+  const n = Math.max(1, Math.round(days));
+  return `Averaged over ${n} ${n === 1 ? 'day' : 'days'}`;
+}
+
 /** "last_30d" -> "last 30 days". */
 export function windowLabel(window: string): string {
   const m = /^last_(\d+)d$/.exec(window);

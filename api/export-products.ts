@@ -27,6 +27,13 @@ const pct = (f: number | null | undefined) => (f == null ? null : Math.round(f *
 const money = (n: number | null | undefined, ok = true) =>
   ok && n != null && n > 0 ? Math.round(n * 100) / 100 : null;
 
+/** 'measured', 'averaged_over_Nd' (a measured sales rate from snapshots N days apart) or 'estimated'. */
+export function revenueBasis(m: { hasRealDelta?: boolean; estimateBasis?: string | null; averagedOverDays?: number | null } | null | undefined): string {
+  if (m?.hasRealDelta) return 'measured';
+  if (m?.estimateBasis === 'averaged' && Number(m.averagedOverDays) > 0) return `averaged_over_${Math.round(Number(m.averagedOverDays))}d`;
+  return 'estimated';
+}
+
 export function exportColumns(range: number, days: number) {
   const r = (row: ViewRow) => row as any;
   return [
@@ -39,7 +46,7 @@ export function exportColumns(range: number, days: number) {
     { header: 'lifetime_units_sold', value: (x: ViewRow) => (r(x).sold_count > 0 ? r(x).sold_count : null) },
     { header: `est_units_${days}d`, value: (x: ViewRow) => (x.metrics as any)?.estPeriodUnitsSold ?? null },
     { header: `est_revenue_${days}d_usd`, value: (x: ViewRow) => money((x.metrics as any)?.estRevenue) },
-    { header: `revenue_basis_${days}d`, value: (x: ViewRow) => (x.metrics?.hasRealDelta ? 'measured' : 'estimated') },
+    { header: `revenue_basis_${days}d`, value: (x: ViewRow) => revenueBasis(x.metrics as any) },
     { header: 'revenue_7d_usd', value: (x: ViewRow) => money(x.windows?.['7']?.revenue) },
     { header: 'revenue_30d_usd', value: (x: ViewRow) => money(x.windows?.['30']?.revenue) },
     { header: `units_last_${range}d`, value: (x: ViewRow) => x.trend?.units ?? null },

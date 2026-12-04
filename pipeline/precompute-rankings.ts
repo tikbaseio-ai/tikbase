@@ -97,7 +97,7 @@ async function main() {
               `${String(p.distinct_creators ?? 0).padStart(8)}  ` +
               `${(aff === null || aff === undefined ? '—' : `${Math.round(aff * 100)}%`).padStart(4)}  ` +
               `${p.opportunity ? 'YES' : ' - '}  ` +
-              `${m.hasRealDelta ? 'real' : 'est '}  ` +
+              `${m.hasRealDelta ? 'real' : m.estimateBasis === 'averaged' ? 'avg ' : 'est '}  ` +
               `${String(p.title ?? p.product_id).slice(0, 52)}`,
             );
           }

@@ -17,6 +17,7 @@ export interface CardWindow {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
   errorBandPct?: number | null;
+  averagedOverDays?: number | null;
 }
 
 export interface CardProduct {
@@ -125,7 +126,7 @@ export function ProductCard({
             <p className="text-[11px] font-medium text-muted-foreground">Sales this week</p>
             {w7 && w7.revenue > 0 ? (
               <p className="mt-0.5 flex items-center gap-1.5">
-                <ConfidenceDot hasRealDelta={w7.hasRealDelta} hasRealPrice={w7.hasRealPrice} errorBandPct={w7.errorBandPct} />
+                <ConfidenceDot hasRealDelta={w7.hasRealDelta} hasRealPrice={w7.hasRealPrice} errorBandPct={w7.errorBandPct} averagedOverDays={w7.averagedOverDays} />
                 <span className="font-mono text-xl font-bold leading-none tracking-tight text-foreground">
                   {w7.hasRealPrice ? '' : '≈'}{formatMoney(w7.revenue)}
                 </span>

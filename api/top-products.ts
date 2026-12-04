@@ -17,6 +17,7 @@ import { isUpstreamOutage, unavailable } from './_lib/upstream.js';
 import { calibratedUnits, type CalibrationArtifact } from './_lib/revenue-calibration.js';
 import { FITTED_CALIBRATION } from './_lib/calibration-table.js';
 import { reconcileWindows } from './_lib/window-sanity.js';
+import { latestPairRate, resolvePrice, snapshotIsFresh } from './_lib/estimator-rules.js';
 import { KALO_CALIBRATION, applyCalibration, calibrationActive, type KaloCalibration } from './_lib/kalo-calibration.js';
 
 interface CachedResult {
@@ -104,6 +105,23 @@ export function calculateSnapshotDelta(
   snapshots: any[],
   periodDays: number,
 ): number | null {
+  return snapshotDeltaDetail(snapshots, periodDays)?.units ?? null;
+}
+
+// A baseline that is the product's FIRST reading and sits more than this many days
+// back is exempt from the "more than half of lifetime in 14 days" guard. See below.
+const FIRST_BASELINE_EXEMPT_DAYS = 7;
+
+/**
+ * calculateSnapshotDelta, plus the true span in days between the two readings it
+ * used. `units` is normalised to periodDays; `spanDays` says how many days of
+ * sales it was actually measured over, which is what "averaged over N days"
+ * labels need.
+ */
+export function snapshotDeltaDetail(
+  snapshots: any[],
+  periodDays: number,
+): { units: number; spanDays: number } | null {
   if (!snapshots || snapshots.length < 2) return null;
   const sorted = [...snapshots].sort((a, b) =>
     a.snapshot_date.localeCompare(b.snapshot_date),
@@ -149,7 +167,18 @@ export function calculateSnapshotDelta(
   );
   const lifetime = latest.sold_count || 0;
   if (delta > lifetime) return null;
-  if (periodDays <= 14 && delta > lifetime * 0.5 && lifetime > 10000)
+  // Guard against a baseline that was a bad reading: a 14 day (or shorter) delta
+  // above half of a 10k+ lifetime is more likely a glitch than a real surge.
+  // EXEMPT when the baseline is the product's first snapshot and sits more than 7
+  // days back: a newly tracked product's first reading is genuinely low, so a big
+  // delta is the product rising, not a glitch (1732537882407440465 went 9,868 to
+  // 24,296 between Nov 14 and Dec 3; Kalodata agrees). A zero baseline is still
+  // rejected above, so a first reading of 0 earns nothing.
+  const baselineIsFirst = baseline === sorted[0];
+  const spanForGuard =
+    (Date.parse(latest.snapshot_date) - Date.parse(baseline.snapshot_date)) / 86400000;
+  const exemptFirstBaseline = baselineIsFirst && spanForGuard > FIRST_BASELINE_EXEMPT_DAYS;
+  if (periodDays <= 14 && delta > lifetime * 0.5 && lifetime > 10000 && !exemptFirstBaseline)
     return null;
 
   // The delta spans baseline -> latest, which is NOT necessarily periodDays:
@@ -168,7 +197,7 @@ export function calculateSnapshotDelta(
   // don't have, so reject and let the estimator handle it instead.
   if (spanDays < periodDays / MAX_SPAN_RATIO) return null;
 
-  return Math.round(delta * (periodDays / spanDays));
+  return { units: Math.round(delta * (periodDays / spanDays)), spanDays };
 }
 
 interface ViewStats {
@@ -176,6 +205,36 @@ interface ViewStats {
   periodVideoCount: number;
   totalViews: number;
   videoCount: number;
+}
+
+/**
+ * A MEASURED sales rate for the window when no delta passes the strict span rule.
+ * Returns null when the newest snapshot is stale or no usable pair exists.
+ *   a. the first shorter window (180, 90, 30, 14, 7) with an in-rule delta, scaled
+ *      up to the window, "averaged over" that delta's true span;
+ *   b. else the latest snapshot pair of any span 2 to 120 days, rate x window.
+ * Not capped here: the estimator's final pass cuts anything over the lifetime sold
+ * count and drops the "averaged" label, because a cut figure is no longer the rate.
+ * Pure; exported for tests.
+ */
+export function averagedFromSnapshots(
+  snapshots: any[],
+  periodDays: number,
+  now: Date,
+): { units: number; overDays: number } | null {
+  if (!snapshots || snapshots.length < 2 || !snapshotIsFresh(snapshots, now)) return null;
+  for (const shorter of [180, 90, 30, 14, 7].filter((d) => d < periodDays)) {
+    const d = snapshotDeltaDetail(snapshots, shorter);
+    if (d != null && d.units > 0) {
+      return {
+        units: Math.round(d.units * (periodDays / shorter)),
+        overDays: Math.round(d.spanDays),
+      };
+    }
+  }
+  const rate = latestPairRate(snapshots, periodDays, now);
+  if (rate && rate.units > 0) return { units: rate.units, overDays: rate.overDays };
+  return null;
 }
 
 export function estimateProductMetrics(
@@ -226,7 +285,12 @@ export function estimateProductMetrics(
     const sp = latest?.sale_price ?? 0;
     return sp > 0 ? sp : null;
   })();
-  const price = product.sale_price > 0 ? product.sale_price : (latestSnapPrice ?? 0);
+  // Price hygiene (api/_lib/estimator-rules.ts): when the stored and snapshot
+  // prices differ by more than 3x the lower one is used, and an absurd price is
+  // treated as missing, so the figure falls back to the category median and says
+  // so (hasRealPrice false) instead of multiplying units by a data error.
+  const resolvedPrice = resolvePrice(product.sale_price, latestSnapPrice);
+  const price = resolvedPrice.price ?? 0;
   const effectivePrice = price > 0 ? price : categoryMedianPrice;
   const hasRealPrice = price > 0;
 
@@ -236,22 +300,41 @@ export function estimateProductMetrics(
   // applies to it. The band is only ever set when the unit count IS the fitted
   // rate times views, uncapped; a number shaped by any other term has no
   // measured error and must not borrow one.
-  let estimateBasis: 'measured' | 'calibrated' | 'heuristic' = 'heuristic';
+  let estimateBasis: 'measured' | 'averaged' | 'calibrated' | 'heuristic' = 'heuristic';
   let errorBandPct: number | null = null;
+  // Set only with estimateBasis 'averaged': the unit count is a MEASURED sales rate
+  // from snapshots this many days apart, scaled to the window. It is not a
+  // measurement of the window itself, so hasRealDelta stays false.
+  let averagedOverDays: number | null = null;
 
   // Prefer real day-over-day sales from snapshots FIRST — a product can be a
   // top seller in the window without a fresh viral video, so this is checked
   // regardless of recent video activity. (Previously periodViews === 0
   // short-circuited to 0 units and hid genuine best-sellers from the ranking.)
   const exactDelta = calculateSnapshotDelta(snapshots, periodDays);
+  const averagedFigure =
+    exactDelta == null ? averagedFromSnapshots(snapshots, periodDays, now) : null;
   if (exactDelta != null && exactDelta >= 0) {
     estPeriodUnitsSold = exactDelta;
     hasRealDelta = true;
     estimateBasis = 'measured';
+  } else if (averagedFigure != null) {
+    // A measured rate beats a view model that has little or no input. Try, in order:
+    //   a. a shorter window's in-rule delta, scaled up (the best recent evidence);
+    //   b. the latest snapshot pair of any span, as a rate scaled to the window.
+    // Both need a FRESH newest snapshot; an old reading says nothing about now.
+    // Either way the figure is labelled "averaged over N days", never "measured".
+    // This runs BEFORE the no-videos-means-zero rule below, which used to serve 0
+    // units for top sellers none of whose videos were posted inside the window.
+    estPeriodUnitsSold = averagedFigure.units;
+    estimateBasis = 'averaged';
+    averagedOverDays = averagedFigure.overDays;
   } else if (periodViews === 0) {
     // No measured sales delta and no recent attention → nothing to estimate.
     estPeriodUnitsSold = 0;
   } else {
+    // Only reached with no fresh snapshot pair; a stale shorter-window delta can
+    // still lift the model, as it always could.
     let scaledFromShorter: number | null = null;
     if (snapshots && snapshots.length >= 2) {
       for (const shorter of [180, 90, 30, 14, 7].filter(
@@ -369,7 +452,8 @@ export function estimateProductMetrics(
   // Optional per-metric calibration of the MODELED unit count. Identity and off
   // unless api/_lib/kalo-calibration.ts says otherwise. A measured delta is never
   // touched, and an adjusted figure no longer carries the fitted holdout error.
-  if (!hasRealDelta && calibrationActive('modeled_units', kaloCalibration)) {
+  // An averaged figure is a measured rate, not a modeled one: never calibrated.
+  if (!hasRealDelta && estimateBasis !== 'averaged' && calibrationActive('modeled_units', kaloCalibration)) {
     const adjusted = applyCalibration('modeled_units', estPeriodUnitsSold, kaloCalibration);
     if (adjusted !== estPeriodUnitsSold) {
       estPeriodUnitsSold = adjusted;
@@ -392,6 +476,8 @@ export function estimateProductMetrics(
       hasRealPrice,
       hasRealDelta: false,
       estimateBasis: null,
+      averagedOverDays: null,
+      priceFlag: resolvedPrice.flag,
       errorBandPct: null,
       daysActive,
       velocityRatio: null,
@@ -401,7 +487,8 @@ export function estimateProductMetrics(
   if (soldCount > 0 && estPeriodUnitsSold > soldCount) {
     estPeriodUnitsSold = soldCount;
     hasRealDelta = false;
-    if (estimateBasis === 'measured') estimateBasis = 'heuristic';
+    if (estimateBasis === 'measured' || estimateBasis === 'averaged') estimateBasis = 'heuristic';
+    averagedOverDays = null;
     errorBandPct = null;
   }
 
@@ -411,15 +498,19 @@ export function estimateProductMetrics(
   // is missing, so the output is null rather than a number the model did not
   // actually produce.
   if (viewsUnknown) {
+    // Measured deltas and averaged rates never touched views, so they survive.
+    const keepsWithoutViews = hasRealDelta || estimateBasis === 'averaged';
     return {
       periodViews: null,
       periodVideoCount: null,
       totalViews: null,
-      estPeriodUnitsSold: hasRealDelta ? estPeriodUnitsSold : null,
-      estRevenue: hasRealDelta ? estPeriodUnitsSold * effectivePrice : null,
+      estPeriodUnitsSold: keepsWithoutViews ? estPeriodUnitsSold : null,
+      estRevenue: keepsWithoutViews ? estPeriodUnitsSold * effectivePrice : null,
       hasRealPrice,
       hasRealDelta,
-      estimateBasis: hasRealDelta ? estimateBasis : null,
+      estimateBasis: keepsWithoutViews ? estimateBasis : null,
+      averagedOverDays: keepsWithoutViews ? averagedOverDays : null,
+      priceFlag: resolvedPrice.flag,
       errorBandPct: null,
       daysActive,
       velocityRatio: null,
@@ -436,6 +527,8 @@ export function estimateProductMetrics(
     hasRealPrice,
     hasRealDelta,
     estimateBasis,
+    averagedOverDays,
+    priceFlag: resolvedPrice.flag,
     errorBandPct,
     daysActive,
     velocityRatio: totalViews > 0 ? periodViews / totalViews : 0,
@@ -983,6 +1076,8 @@ interface WindowRevenue {
   hasRealDelta: boolean;
   hasRealPrice: boolean;
   errorBandPct: number | null;
+  /** Measured sales rate over this many days (estimateBasis "averaged"); null otherwise. */
+  averagedOverDays?: number | null;
 }
 
 /**
@@ -1020,6 +1115,7 @@ async function withCompanionWindows(
         hasRealDelta: p?.metrics?.hasRealDelta === true,
         hasRealPrice: p?.metrics?.hasRealPrice === true,
         errorBandPct: p?.metrics?.errorBandPct ?? null,
+        averagedOverDays: p?.metrics?.averagedOverDays ?? null,
       });
     }
     byWindow.set(d, m);
@@ -1035,6 +1131,7 @@ async function withCompanionWindows(
           hasRealDelta: r?.metrics?.hasRealDelta === true,
           hasRealPrice: r?.metrics?.hasRealPrice === true,
           errorBandPct: r?.metrics?.errorBandPct ?? null,
+          averagedOverDays: r?.metrics?.averagedOverDays ?? null,
         };
       } else {
         windows[String(d)] = byWindow.get(d)?.get(String(r.product_id)) ?? null;
@@ -1052,7 +1149,11 @@ async function withCompanionWindows(
           estPeriodUnitsSold: own.unitsSold,
           estRevenue: own.revenue,
           hasRealDelta: own.hasRealDelta,
-          estimateBasis: r.metrics?.estimateBasis === 'measured' ? 'heuristic' : r.metrics?.estimateBasis,
+          estimateBasis:
+            r.metrics?.estimateBasis === 'measured' || r.metrics?.estimateBasis === 'averaged'
+              ? 'heuristic'
+              : r.metrics?.estimateBasis,
+          averagedOverDays: null,
           errorBandPct: null,
         }
       : r.metrics;

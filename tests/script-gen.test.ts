@@ -24,6 +24,8 @@ const refs: Reference[] = [
 test('shortName keeps the lead phrase of a keyword-pile title', () => {
   assert.equal(shortName(product.title), 'GlowPro Cordless Vacuum');
   assert.equal(shortName(null), 'this product');
+  assert.equal(shortName('[EPAIS Official Shop] Essential Eyelash Serum, 5ml'), 'Essential Eyelash Serum');
+  assert.equal(shortName('\u3010Official\u3011 Cool Mug (Pack of 2)'), 'Cool Mug');
 });
 
 test('pickTypes follows the category order, one per type, then tops up', () => {

@@ -59,7 +59,8 @@ test('classifyHook by fixed rules', () => {
 test('templateFor blanks dollars and percents, falls back to the type formula', () => {
   assert.equal(templateFor('I would never pay $230 for a purifier', 'price-anchor'), 'I would never pay [$X] for a purifier');
   assert.match(templateFor('Take 40% off today', 'deal'), /\[X%\]/);
-  assert.match(templateFor('hello there friend', 'other'), /\[product\]/i);
+  assert.equal(templateFor('hello there friend', 'other'), null);
+  assert.match(templateFor('hello there friend', 'question')!, /\[product\]/i);
 });
 
 test('parseVideoFacts reads stats and the English caption link', () => {

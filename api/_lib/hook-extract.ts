@@ -143,14 +143,17 @@ export function classifyHook(text: string): HookType {
  * Blank the swappable parts of a hook so it reads as a template: dollar
  * amounts, percentages and counts. Falls back to the type's formula when the
  * hook has nothing to blank (then "template" and "hook" would be the same).
+ * Null for an untyped ("other") hook with nothing to blank: a generic
+ * "[Hook line] with [product]" teaches nothing, so no template beats a hollow one.
  */
-export function templateFor(text: string, type: HookType): string {
+export function templateFor(text: string, type: HookType): string | null {
   let t = String(text || '').replace(/\.{3}$/, '');
   const blanked = t
     .replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, '[$X]')
     .replace(/\b\d{1,3}(?:\.\d+)?\s?%/g, '[X%]')
     .replace(/\b\d[\d,]*\+?(?=\s+(?:people|reviews|sold|pieces|items|things|reasons|ways|tips|bucks|dollars)\b)/gi, '[N]');
-  return blanked !== t ? blanked : HOOK_FORMULAS[type];
+  if (blanked !== t) return blanked;
+  return type === 'other' ? null : HOOK_FORMULAS[type];
 }
 
 export type CaptionTrack = { url: string; language: string | null; source: string | null };

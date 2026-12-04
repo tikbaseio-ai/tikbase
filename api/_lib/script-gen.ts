@@ -61,7 +61,12 @@ const compact = (n: number) =>
  * keep the lead phrase, drop the rest.
  */
 export function shortName(title: string | null | undefined): string {
-  const t = String(title || '').replace(/\s+/g, ' ').trim();
+  // Sellers prefix titles with a shop tag, "[Brand Official Shop] ...", which nobody says out loud.
+  const t = String(title || '')
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:\s*(?:\[[^\]]*\]|\u3010[^\u3011]*\u3011|\([^)]*\))\s*)+/, '')
+    .replace(/^\+?\s*free gift\b[^a-z0-9]*/i, '')
+    .trim();
   if (!t) return 'this product';
   const lead = t.split(/\s[|\u2013\u2014-]\s|[,|(\[]/)[0].trim();
   const words = lead.split(' ').slice(0, 6).join(' ').replace(/[\s.:;]+$/, '');
@@ -166,9 +171,9 @@ export function hookLine(type: HookType, p: ProductFacts): string {
     case 'question':
       return `Why is nobody talking about ${name}?`;
     case 'pov':
-      return `POV: you finally found ${name} and [the problem it fixes] is gone.`;
+      return `POV: you finally found ${name} and [the problem] is gone.`;
     case 'warning':
-      return `Stop scrolling if [the problem ${name} fixes] is part of your day.`;
+      return `Stop scrolling if [the problem this fixes] is part of your day.`;
     case 'secret':
       return `I just found out about ${name} and I cannot go back.`;
     case 'story':
@@ -176,7 +181,7 @@ export function hookLine(type: HookType, p: ProductFacts): string {
     case 'list':
       return `3 reasons ${name} is worth it, and number 2 surprised me.`;
     case 'callout':
-      return `If [the problem ${name} fixes] sounds like you, watch this.`;
+      return `If [the problem this fixes] sounds like you, watch this.`;
     case 'demo':
       return `Watch what ${name} does in about ten seconds.`;
     default:

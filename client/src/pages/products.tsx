@@ -17,6 +17,7 @@ import { GrowthCell } from '@/components/GrowthCell';
 import { fetchTrends, TREND_RANGES, type ProductTrend, type TrendRange } from '@/lib/trends';
 import type { KalodataFigure } from '@/lib/source-label';
 import { NA } from '@/components/NA';
+import { notTrackedText } from '@/lib/last-measured';
 import { ChipRow } from '@/components/ChipRow';
 import { SortMenu } from '@/components/SortMenu';
 import { EmptyState } from '@/components/EmptyState';
@@ -43,6 +44,9 @@ interface WindowRevenue {
   hasRealPrice: boolean;
   errorBandPct?: number | null;
   averagedOverDays?: number | null;
+  trendFactor?: number | null;
+  realizedPriceFactor?: number | null;
+  staleSince?: string | null;
 }
 
 interface EnrichedProduct extends Product {
@@ -125,6 +129,18 @@ const BASE_WINDOWS = [7, 30];
  * assert a fact we do not have.
  */
 function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
+  const notTracked = notTrackedText(w?.staleSince);
+  if (notTracked) {
+    return (
+      <span
+        className="text-[12px] text-muted-foreground"
+        title="Our newest sales reading for this product is more than three weeks old and nothing else says how it is selling, so there is no figure. That is not the same as zero sales."
+        data-testid="not-tracked"
+      >
+        {notTracked}
+      </span>
+    );
+  }
   if (!w || !(w.revenue > 0)) {
     return (
       <NA reason="Not ranked in this window, so there is no figure. That is not the same as zero sales." />
@@ -138,7 +154,7 @@ function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
         (w.hasRealPrice ? '' : ' \u00b7 price estimated from category median')
       }
     >
-      <ConfidenceDot hasRealDelta={w.hasRealDelta} hasRealPrice={w.hasRealPrice} errorBandPct={w.errorBandPct} averagedOverDays={w.averagedOverDays} />
+      <ConfidenceDot hasRealDelta={w.hasRealDelta} hasRealPrice={w.hasRealPrice} errorBandPct={w.errorBandPct} averagedOverDays={w.averagedOverDays} trendFactor={w.trendFactor} realizedPriceFactor={w.realizedPriceFactor} />
       <span className="font-mono text-[13px] font-semibold text-foreground">
         {w.hasRealPrice ? '' : '\u2248'}{formatRevenue(w.revenue)}
       </span>

@@ -36,3 +36,15 @@ export function lastMeasuredIsStale(date: string | null | undefined, now: Date =
   const today = Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) / 86400000);
   return today - d > 7;
 }
+
+/**
+ * Text for a product whose newest reading is old and has nothing else to go on:
+ * "Not tracked since Aug 10". Never a 0, which would claim it sold nothing.
+ * Null for a missing or unreadable date.
+ */
+export function notTrackedText(since: string | null | undefined): string | null {
+  if (!since) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(since);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  return `Not tracked since ${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}`;
+}

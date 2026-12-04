@@ -6,6 +6,7 @@
  *   4. price hygiene: lower of two prices 3x apart, absurd prices treated as missing
  */
 import test from 'node:test';
+import { REALIZED_PRICE_FACTOR_DEFAULT } from '../api/_lib/estimator-rules';
 import assert from 'node:assert/strict';
 import {
   estimateProductMetrics, calculateSnapshotDelta, snapshotDeltaDetail, averagedFromSnapshots,
@@ -80,7 +81,7 @@ test('estimator: no in-rule delta and no window videos now gives an averaged fig
   assert.equal(m.hasRealDelta, false, 'an averaged rate is never badged as a measured window');
   assert.equal(m.errorBandPct, null);
   assert.equal(m.estPeriodUnitsSold, Math.round((50_000 / 102) * 30));
-  assert.equal(m.estRevenue, m.estPeriodUnitsSold! * 10);
+  assert.equal(m.estRevenue, m.estPeriodUnitsSold! * 10 * REALIZED_PRICE_FACTOR_DEFAULT);
 });
 
 test('estimator: the averaged figure beats the view model, and models are untouched without snapshots', () => {
@@ -205,7 +206,7 @@ test('estimator: product 1732293553906094315 (9,878.70 in both tables) prices at
   );
   assert.equal(m.hasRealPrice, false);
   assert.equal(m.priceFlag, 'absurd_dropped');
-  assert.equal(m.estRevenue, m.estPeriodUnitsSold! * 17);
+  assert.equal(m.estRevenue, m.estPeriodUnitsSold! * 17 * REALIZED_PRICE_FACTOR_DEFAULT);
   assert.ok(m.estRevenue! < 10_000_000, 'not units x $9,878');
 });
 
@@ -215,7 +216,7 @@ test('estimator: a stored price 3x above the snapshot price uses the snapshot pr
   );
   assert.equal(m.priceFlag, 'lower_of_two');
   assert.equal(m.hasRealPrice, true);
-  assert.equal(m.estRevenue, m.estPeriodUnitsSold! * 20);
+  assert.equal(m.estRevenue, m.estPeriodUnitsSold! * 20 * REALIZED_PRICE_FACTOR_DEFAULT);
 });
 
 // ---- labels stay honest -----------------------------------------------------

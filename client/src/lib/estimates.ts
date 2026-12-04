@@ -27,7 +27,10 @@ export interface ProductEstimates {
   /** Holdout error (whole percent) of the fitted rate behind a modeled figure.
    *  Absent or null unless a real calibration fit produced this number. */
   errorBandPct?: number | null;
-  estimateBasis?: 'measured' | 'calibrated' | 'heuristic' | null;
+  estimateBasis?: 'measured' | 'averaged' | 'calibrated' | 'heuristic' | null;
+  /** With estimateBasis "averaged": the units are a measured sales rate from snapshots
+   *  this many days apart, scaled to the window. Not a measurement of the window. */
+  averagedOverDays?: number | null;
   /** The view-stats read failed for this product. Its view fields are unknown,
    *  not zero, and any estimate present came from a measured snapshot delta. */
   viewsUnknown?: boolean;

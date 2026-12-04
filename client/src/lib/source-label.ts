@@ -77,6 +77,30 @@ export function averagedLabel(days: number): string {
   return `Averaged over ${n} ${n === 1 ? 'day' : 'days'}`;
 }
 
+/**
+ * The tag for the product page's own GMV figure. A real delta is Measured; a rate
+ * averaged over N days says so ("Averaged over N days"); anything else, including
+ * an old row with no basis recorded, is Modeled.
+ */
+export function gmvTag(g: {
+  hasRealDelta?: boolean | null;
+  estimateBasis?: string | null;
+  averagedOverDays?: number | null;
+}): { kind: SourceKind; label?: string; note?: string } {
+  if (g.hasRealDelta === true) return { kind: 'measured' };
+  const n = Number(g.averagedOverDays);
+  if (g.estimateBasis === 'averaged' && Number.isFinite(n) && n > 0) {
+    return {
+      kind: 'modeled',
+      label: averagedLabel(n),
+      note:
+        `Units are the measured sales rate between two snapshots ${Math.round(n)} days apart, ` +
+        'scaled to 30 days. Not a measurement of the last 30 days itself.',
+    };
+  }
+  return { kind: 'modeled' };
+}
+
 /** "last_30d" -> "last 30 days". */
 export function windowLabel(window: string): string {
   const m = /^last_(\d+)d$/.exec(window);

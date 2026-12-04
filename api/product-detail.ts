@@ -17,6 +17,7 @@ import { resolveTier } from './_lib/resolve-tier.js';
 import { kalodataPrimary, loadKalodata } from './_lib/kalodata-store.js';
 import { blendProduct, type ProductBlend } from './_lib/kalodata-primary.js';
 import { loadTrends } from './_lib/trend-store.js';
+import { shapeGmv } from './_lib/gmv-view.js';
 
 // Free tier sees enough videos to understand the format, then the upsell.
 // Enforced HERE so ?limit= cannot widen it.
@@ -167,11 +168,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // rather than sending a narrowed number, same rule as product-search.
       ...(rev && tier === 'paid'
         ? {
-            gmv: {
-              estRevenue: Number(rev.estRevenue) || 0,
-              hasRealDelta: rev.hasRealDelta === true,
-              days: 30,
-            },
+            gmv: shapeGmv(rev),
           }
         : {}),
       ...(Object.keys(kalodata).length ? { kalodata } : {}),

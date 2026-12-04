@@ -15,7 +15,7 @@ import { formatGrowth } from '@/lib/trends';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { SourceTag } from '@/components/SourceTag';
 import { OursLine } from '@/components/OursLine';
-import { formatKalodataPercent, kalodataKind, kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
+import { formatKalodataPercent, kalodataKind, kalodataNote, showsOurs, sourceKind, gmvTag, type KalodataFigure } from '@/lib/source-label';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { brandProfilePath } from '@/components/GlobalSearch';
 import { ScriptButton } from '@/components/ScriptPanel';
@@ -76,7 +76,7 @@ interface DetailData {
   };
   windows: { 7: WindowStats | null; 30: WindowStats | null };
   totals: { videos: number; creators: number; views: number };
-  gmv?: { estRevenue: number; hasRealDelta: boolean; days: number };
+  gmv?: { estRevenue: number; hasRealDelta: boolean; days: number; estimateBasis?: string | null; averagedOverDays?: number | null };
   /** Kalodata figures for fields we have none of. Paid only, absent unless there is one. */
   kalodata?: { commission_rate?: KalodataFigure; growth?: KalodataFigure; revenue?: KalodataFigure; units?: KalodataFigure };
   videos: ProductVideoRow[];
@@ -300,7 +300,7 @@ export default function ProductDetailPage() {
             <StatTile label="Est. GMV" icon={<BadgeDollarSign size={13} />}
               hint={
                 <InfoTip size={11}>
-                  Modeled revenue for the last 30 days, read from the nightly ranking, not
+                  Estimated revenue for the last 30 days, read from the nightly ranking, not
                   measured payouts.{!isPaid && ' Available on Pro.'}
                   {!data.gmv && isPaid && ' This product is not ranked in the last 30 days, so there is no figure.'}
                 </InfoTip>
@@ -317,7 +317,7 @@ export default function ProductDetailPage() {
               ) : data.gmv && data.gmv.estRevenue > 0 ? (
                 <>
                   {formatMoney(data.gmv.estRevenue)}
-                  <div className="mt-2 font-sans"><SourceTag kind={sourceKind({ hasRealDelta: data.gmv.hasRealDelta })} /></div>
+                  <div className="mt-2 font-sans">{(() => { const t = gmvTag(data.gmv); return <SourceTag kind={t.kind} label={t.label} title={t.note} />; })()}</div>
                 </>
               ) : !isPaid ? (
                 <button type="button" onClick={() => showPaywall('product_detail')} className="inline-flex items-center gap-1.5 text-base font-semibold text-muted-foreground" aria-label="Unlock GMV">

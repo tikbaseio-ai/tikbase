@@ -15,7 +15,8 @@ import { LoadFailed } from '@/components/LoadFailed';
 import { PageHeader } from '@/components/PageHeader';
 import { formatMoney } from '@/lib/format';
 import { SourceTag } from '@/components/SourceTag';
-import { kalodataNote, sourceKind, type KalodataFigure } from '@/lib/source-label';
+import { OursLine } from '@/components/OursLine';
+import { kalodataNote, showsOurs, sourceKind, type KalodataFigure } from '@/lib/source-label';
 import { FilterSheet, FilterField, Segmented } from '@/components/FilterSheet';
 
 interface CreatorMetrics {
@@ -159,7 +160,9 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
           )}
         </div>
         <div className="flex-shrink-0 text-right">
-          {hasGmv ? (
+          {c.kalodata?.gmv?.primary ? (
+            <p className="font-mono text-2xl font-bold leading-none tracking-[-0.03em] text-foreground" data-testid="creator-gmv-kalodata-primary">{formatMoney(c.kalodata.gmv.value)}</p>
+          ) : hasGmv ? (
             <p className="font-mono text-2xl font-bold leading-none tracking-[-0.03em] text-foreground">{formatMoney(c.metrics.attributedGmv)}</p>
           ) : c.kalodata?.gmv ? (
             <p className="font-mono text-2xl font-bold leading-none tracking-[-0.03em] text-foreground">{formatMoney(c.kalodata.gmv.value)}</p>
@@ -168,12 +171,17 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
           )}
           <p className="mt-1 flex flex-wrap items-center justify-end gap-x-1.5 text-[11px] text-muted-foreground">
             <span>Est. GMV</span>
-            {hasGmv ? (
+            {c.kalodata?.gmv?.primary ? (
+              <SourceTag kind="kalodata" url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
+            ) : hasGmv ? (
               <SourceTag kind={sourceKind({ hasRealDelta: c.metrics.gmvConfidence >= 1 })} />
             ) : c.kalodata?.gmv ? (
               <SourceTag kind="kalodata" url={c.kalodata.gmv.url} title={kalodataNote(c.kalodata.gmv)} />
             ) : null}
           </p>
+          {showsOurs(c.kalodata?.gmv) && (
+            <p className="mt-1"><OursLine ours={c.kalodata!.gmv!.ours!} format={formatMoney} className="justify-end" /></p>
+          )}
         </div>
       </div>
 

@@ -27,6 +27,9 @@ export interface KalodataRow {
   handle: string | null;
   revenue: number | null;
   revenue_text: string | null;
+  /** Units sold in the window. Optional: only the primary-mode read layer uses it. */
+  units_sold?: number | null;
+  units_text?: string | null;
   growth: number | null;
   growth_capped: boolean;
   growth_text: string | null;
@@ -74,7 +77,7 @@ export interface CreatorFill {
 
 const present = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
-function figure(
+export function figure(
   row: KalodataRow,
   value: number | null,
   text: string | null,

@@ -79,6 +79,8 @@ export const HOOK_TYPES = [
   'secret',
   'story',
   'list',
+  'callout',
+  'demo',
   'other',
 ] as const;
 export type HookType = (typeof HOOK_TYPES)[number];
@@ -93,6 +95,8 @@ export const HOOK_TYPE_LABELS: Record<HookType, string> = {
   secret: 'Discovery',
   story: 'Story',
   list: 'Numbered list',
+  callout: 'Call-out',
+  demo: 'Show and tell',
   other: 'Other',
 };
 
@@ -107,6 +111,8 @@ export const HOOK_FORMULAS: Record<HookType, string> = {
   secret: 'I just found out [product] can [surprising thing].',
   story: 'I bought [product] [time ago] and I did not expect [result].',
   list: '[N] reasons [product] is worth it.',
+  callout: 'If you [have the problem], you need [product].',
+  demo: 'Watch what [product] does to [the problem].',
   other: '[Hook line about the result] with [product].',
 };
 
@@ -118,11 +124,13 @@ const RULES: [HookType, RegExp][] = [
   ['list', /^\s*(?:\d{1,2}|three|four|five|seven|ten)\s+(?:things|reasons|ways|tips|products|must|signs|hacks)\b/i],
   ['price-anchor', /(?:\$\s?\d|\b\d+\s?(?:dollars|bucks)\b|\bunder\s+\$?\d|\bfor (?:just|only)\s+\$?\d|\bnormally\s+(?:almost\s+)?\$?\d)/i],
   ['warning', /\b(?:stop|don'?t|do not|never|warning|before you buy|mistake|avoid|quit)\b/i],
-  ['deal', /\b(?:sale|coupons?|discount|deal|% off|percent off|clearance|free shipping|marked down|on sale|price drop)\b/i],
-  ['social-proof', /\b(?:everyone|tiktok made me|went viral|sold out|best.?selling|bestseller|best seller|thousands|millions?|top.?rated|five stars?|reviews?)\b/i],
+  ['deal', /\b(?:sale|coupons?|discount|deal|% off|percent off|clearance|free shipping|marked down|on sale|price drop|what an offer|for that price|worth of products)\b|^\s*(?:you'?re getting|you'?re not just|not (?:just )?one)\b/i],
+  ['social-proof', /\b(?:everyone|tiktok made me|went viral|sold out|best.?selling|bestseller|best seller|thousands|millions?|top.?rated|five stars?|reviews?|sold more than|have sold|has sold|viral)\b/i],
   ['secret', /\b(?:secret|nobody|no one|didn'?t know|found out|turns out|hack|trick|game.?changer|finally found|just discovered)\b/i],
   ['question', /\?|^\s*(?:why|what|how|who|where|when|did you|do you|have you|are you|is this|can you|would you)\b/i],
-  ['story', /^\s*(?:so|okay|ok|i)\b.*\b(?:i|my)\s+(?:bought|got|tried|ordered|used|found|have been|just)\b/i],
+  ['callout', /^\s*(?:(?:okay|ok|hey|alright)[\s,]+)?(?:if you|if your|moms|ladies|girls|guys|anyone|calling all|this is why your|your (?:child|kid|toddler|dog|cat)|attention)\b/i],
+  ['demo', /\b(?:watch|look at|let me show|show you|check this out|go like this|first thought)\b/i],
+  ['story', /^\s*(?:(?:so|okay|ok|alright|oh|well|wow)[\s,.]+)?(?:i|i'm|i've|i'll|my|we|wife|husband|best advice|many people|there is this|this is literally)\b/i],
 ];
 
 export function classifyHook(text: string): HookType {
@@ -135,14 +143,17 @@ export function classifyHook(text: string): HookType {
  * Blank the swappable parts of a hook so it reads as a template: dollar
  * amounts, percentages and counts. Falls back to the type's formula when the
  * hook has nothing to blank (then "template" and "hook" would be the same).
+ * Null for an untyped ("other") hook with nothing to blank: a generic
+ * "[Hook line] with [product]" teaches nothing, so no template beats a hollow one.
  */
-export function templateFor(text: string, type: HookType): string {
+export function templateFor(text: string, type: HookType): string | null {
   let t = String(text || '').replace(/\.{3}$/, '');
   const blanked = t
     .replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, '[$X]')
     .replace(/\b\d{1,3}(?:\.\d+)?\s?%/g, '[X%]')
     .replace(/\b\d[\d,]*\+?(?=\s+(?:people|reviews|sold|pieces|items|things|reasons|ways|tips|bucks|dollars)\b)/gi, '[N]');
-  return blanked !== t ? blanked : HOOK_FORMULAS[type];
+  if (blanked !== t) return blanked;
+  return type === 'other' ? null : HOOK_FORMULAS[type];
 }
 
 export type CaptionTrack = { url: string; language: string | null; source: string | null };

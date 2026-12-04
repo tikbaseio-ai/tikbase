@@ -20,10 +20,10 @@ import { formatCompactNumber } from '@/lib/estimates';
 import { productDetailPath } from '@/components/ProductSearch';
 
 type Tab = 'library' | 'writer';
-const TYPE_ORDER = ['price-anchor', 'question', 'pov', 'warning', 'deal', 'social-proof', 'secret', 'story', 'list', 'other'] as const;
+const TYPE_ORDER = ['price-anchor', 'question', 'pov', 'warning', 'deal', 'social-proof', 'secret', 'story', 'list', 'callout', 'demo', 'other'] as const;
 const TYPE_LABEL: Record<string, string> = {
   'price-anchor': 'Price anchor', question: 'Question', pov: 'POV', warning: 'Warning', deal: 'Deal reveal',
-  'social-proof': 'Social proof', secret: 'Discovery', story: 'Story', list: 'Numbered list', other: 'Other',
+  'social-proof': 'Social proof', secret: 'Discovery', story: 'Story', list: 'Numbered list', callout: 'Call-out', demo: 'Show and tell', other: 'Other',
 };
 
 function useCopy() {
@@ -59,6 +59,13 @@ function ago(iso: string | null): string | null {
   const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   if (!Number.isFinite(d) || d < 0) return null;
   return d === 0 ? 'today' : d === 1 ? 'yesterday' : d < 60 ? `${d} days ago` : `${Math.round(d / 30)} months ago`;
+}
+
+/** Some stored creator keys are numeric ids ("id:7533..."), which read as noise as a handle. */
+function creatorLabel(h: HookCard): string {
+  const k = h.creator.key;
+  if (k && !k.startsWith('id:')) return `@${k}`;
+  return h.creator.name || 'creator';
 }
 
 function HookCardView({ hook, onWrite }: { hook: HookCard; onWrite: (h: HookCard) => void }) {
@@ -139,7 +146,7 @@ function HookCardView({ hook, onWrite }: { hook: HookCard; onWrite: (h: HookCard
             rel="noopener noreferrer"
             className="ml-auto inline-flex min-h-9 items-center gap-1 text-[12px] text-muted-foreground no-underline hover:text-foreground"
           >
-            @{hook.creator.key || hook.creator.name || 'creator'}{age ? `, ${age}` : ''} <ExternalLink size={12} />
+            {creatorLabel(hook)}{age ? `, ${age}` : ''} <ExternalLink size={12} />
           </a>
         )}
       </div>

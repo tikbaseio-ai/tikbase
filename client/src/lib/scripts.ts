@@ -2,7 +2,7 @@ import { authHeader } from '@/lib/supabase';
 
 export type HookType =
   | 'price-anchor' | 'question' | 'pov' | 'warning' | 'deal'
-  | 'social-proof' | 'secret' | 'story' | 'list' | 'other';
+  | 'social-proof' | 'secret' | 'story' | 'list' | 'callout' | 'demo' | 'other';
 
 export interface HookCard {
   id: string;

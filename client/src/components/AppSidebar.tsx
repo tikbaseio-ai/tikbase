@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'wouter';
-import { LayoutDashboard, Play, ShoppingBag, Users, Bookmark, CreditCard, Receipt, Settings, LogOut, Sun, Moon, Monitor } from 'lucide-react';
+import { LayoutDashboard, Play, ShoppingBag, Users, Bookmark, PenLine, CreditCard, Receipt, Settings, LogOut, Sun, Moon, Monitor } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
 
@@ -10,6 +10,7 @@ export const NAV_ITEMS = [
   // One term for the people in the leaderboard: creators. The tab bar says
   // "Creators", the page says "Top Creators".
   { path: '/dashboard/creators', label: 'Creators', icon: Users },
+  { path: '/dashboard/scripts', label: 'Scripts', icon: PenLine },
   { path: '/dashboard/saved', label: 'Saved', icon: Bookmark },
 ];
 
@@ -28,6 +29,7 @@ export function isNavActive(location: string, path: string): boolean {
   if (path === '/dashboard') return location === path;
   if (path === '/dashboard/products') return location === path || location.startsWith('/dashboard/product/');
   if (path === '/dashboard/creators') return location === path || location.startsWith('/dashboard/creator/');
+  if (path === '/dashboard/scripts') return location === path || location.startsWith('/dashboard/scripts/');
   return location === path;
 }
 

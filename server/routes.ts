@@ -25,6 +25,8 @@ import productViewsHandler from "../api/product-views";
 import exportProductsHandler from "../api/export-products";
 import videoTranscriptHandler from "../api/video-transcript";
 import dataFreshnessHandler from "../api/data-freshness";
+import scriptsHooksHandler from "../api/scripts-hooks";
+import scriptsGenerateHandler from "../api/scripts-generate";
 
 // ---- Supabase admin client (service role, server-only) ----
 let cachedAdmin: SupabaseClient | null = null;
@@ -373,6 +375,24 @@ export async function registerRoutes(
     } catch (err: any) {
       console.error("video-transcript (proxy) error:", err?.message);
       if (!res.headersSent) res.status(500).json({ error: "Failed to load transcript" });
+    }
+  });
+
+  // ---- Scripts (hook library + script writer) ----
+  app.get("/api/scripts-hooks", async (req, res) => {
+    try {
+      await scriptsHooksHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error("scripts-hooks (proxy) error:", err?.message);
+      if (!res.headersSent) res.status(500).json({ error: "Failed to load hooks" });
+    }
+  });
+  app.post("/api/scripts-generate", async (req, res) => {
+    try {
+      await scriptsGenerateHandler(req as any, res as any);
+    } catch (err: any) {
+      console.error("scripts-generate (proxy) error:", err?.message);
+      if (!res.headersSent) res.status(500).json({ error: "Failed to write script" });
     }
   });
 

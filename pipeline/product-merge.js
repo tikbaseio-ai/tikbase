@@ -34,6 +34,8 @@
  * No API calls and no schema change.
  */
 
+import { cleanTitle, cleanPrice } from "./clean-fields.js";
+
 export const NICHE_FIELDS = ["niche_slug", "niche_label"];
 const REQUIRED_NOT_NULL = ["title", "niche_slug", "niche_label"];
 const PROVISIONAL_FROM_VIDEO = ["title", "image_url", "product_url"];
@@ -46,10 +48,19 @@ export function isBlank(v) {
   return false;
 }
 
-/** The row without its blank fields. */
+/**
+ * The row without its blank fields. Titles are cleaned and prices outside
+ * (0, 2000] are treated as blank, so a corrupt value is dropped instead of
+ * overwriting a stored one (pipeline/clean-fields.js).
+ */
 export function dropBlanks(row) {
   const out = {};
-  for (const [k, v] of Object.entries(row)) if (!isBlank(v)) out[k] = v;
+  for (const [k, v0] of Object.entries(row)) {
+    let v = v0;
+    if (k === "title") v = cleanTitle(v);
+    else if (k === "sale_price" || k === "original_price") v = cleanPrice(v);
+    if (!isBlank(v)) out[k] = v;
+  }
   return out;
 }
 
@@ -65,7 +76,10 @@ export function mergeCandidates(rows) {
     const prev = byId.get(id);
     if (!prev) { byId.set(id, dropBlanks({ ...row, product_id: id })); continue; }
     const next = { ...prev };
-    for (const [k, v] of Object.entries(row)) {
+    for (const [k, v0] of Object.entries(row)) {
+      let v = v0;
+      if (k === "title") v = cleanTitle(v);
+      else if (k === "sale_price" || k === "original_price") v = cleanPrice(v);
       if (isBlank(v)) continue;
       if (NICHE_FIELDS.includes(k) && !isBlank(prev[k])) continue; // first niche wins
       next[k] = v;

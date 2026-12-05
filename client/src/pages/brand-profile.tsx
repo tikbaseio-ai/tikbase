@@ -252,7 +252,7 @@ export default function BrandProfilePage() {
                     ) : (
                       <NA reason="TikTok has not reported a price for this product" />
                     )}
-                    <span className="font-mono text-xs text-muted-foreground">{formatViews(p.sold_count)} sold</span>
+                    <span className="font-mono text-xs text-muted-foreground" title="Lifetime units sold, as reported by TikTok Shop">{formatViews(p.sold_count)} sold lifetime</span>
                   </div>
                   <p className="mt-1 font-mono text-xs text-muted-foreground">
                     {p.gmv30d && p.gmv30d.estRevenue > 0 ? `${formatMoney(p.gmv30d.estRevenue)} est. 30d` : isPaid ? <NA reason="Not ranked in the last 30 days" /> : null}

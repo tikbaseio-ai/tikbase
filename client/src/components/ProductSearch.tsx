@@ -169,7 +169,7 @@ export default function ProductSearch({ autoFocus = false }: { autoFocus?: boole
                         <div className="text-[11px] text-muted-foreground truncate">
                           {r.seller_name || 'Unknown shop'}
                           {r.sold_count > 0 && (
-                            <span className="font-mono"> · {compact(r.sold_count)} sold</span>
+                            <span className="font-mono" title="Lifetime units sold, as reported by TikTok Shop"> · {compact(r.sold_count)} sold lifetime</span>
                           )}
                         </div>
                       </div>

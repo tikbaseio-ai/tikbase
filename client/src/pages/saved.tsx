@@ -1,3 +1,4 @@
+import { formatPrice } from '@/lib/format';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { Bookmark } from 'lucide-react';
@@ -87,7 +88,7 @@ export default function SavedPage() {
                 </Link>
                 <div className="mt-1.5 flex items-center justify-between gap-2 px-0.5">
                   {product.sale_price > 0 ? (
-                    <span className="font-mono text-[17px] font-semibold tracking-tight">${product.sale_price.toFixed(2)}</span>
+                    <span className="font-mono text-[17px] font-semibold tracking-tight">{formatPrice(product.sale_price)}</span>
                   ) : (
                     <NA reason="TikTok has not reported a price for this product" />
                   )}

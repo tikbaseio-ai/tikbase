@@ -1,3 +1,4 @@
+import { formatPrice } from '@/lib/format';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { Eye, ExternalLink, Flame, Lock } from 'lucide-react';
@@ -184,7 +185,7 @@ export function VideoDetailSheet({
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground">{v.product.title}</span>
                     <span className="mt-1 block font-mono text-xs text-muted-foreground">
-                      {v.product.sale_price > 0 ? `$${v.product.sale_price.toFixed(2)} · ` : ''}
+                      {v.product.sale_price > 0 ? `${formatPrice(v.product.sale_price)} · ` : ''}
                       {(v.product.sold_count || 0).toLocaleString()} sold
                     </span>
                   </span>

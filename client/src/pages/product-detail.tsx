@@ -10,7 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { SaveButton } from '@/components/SaveButton';
 import { useBookmarks } from '@/lib/bookmarks';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatPrice } from '@/lib/format';
 import { formatGrowth } from '@/lib/trends';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { SourceTag } from '@/components/SourceTag';
@@ -249,12 +249,12 @@ export default function ProductDetailPage() {
               {/* Price is the headline figure. */}
               <div className="mt-5 flex items-end gap-3">
                 {p.sale_price != null && p.sale_price > 0 ? (
-                  <span className="font-mono text-[44px] font-bold leading-none tracking-[-0.035em] text-foreground lg:text-[56px]">${p.sale_price.toFixed(2)}</span>
+                  <span className="font-mono text-[44px] font-bold leading-none tracking-[-0.035em] text-foreground lg:text-[56px]">{formatPrice(p.sale_price)}</span>
                 ) : (
                   <NA reason="TikTok has not reported a price for this product" className="!text-sm !px-3 !py-1" />
                 )}
                 {p.original_price != null && p.sale_price != null && p.original_price > p.sale_price && (
-                  <span className="pb-1 font-mono text-base text-muted-foreground line-through">${p.original_price.toFixed(2)}</span>
+                  <span className="pb-1 font-mono text-base text-muted-foreground line-through">{formatPrice(p.original_price)}</span>
                 )}
                 <LastMeasuredChip date={p.last_measured} className="mb-1.5" />
               </div>

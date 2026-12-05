@@ -25,7 +25,7 @@ import { LoadFailed } from '@/components/LoadFailed';
 import { PageHeader } from '@/components/PageHeader';
 import { ProductCard, ProductCardSkeleton } from '@/components/ProductCard';
 import { LockedPreview } from '@/components/UpgradeCard';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatPrice } from '@/lib/format';
 import { motion } from 'framer-motion';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { Link } from 'wouter';
@@ -744,7 +744,7 @@ export default function ProductsPage() {
 
                       <td className="py-3.5 px-4 text-right">
                         {price > 0 ? (
-                          <span className="font-mono text-[13px] font-medium text-foreground">${price.toFixed(2)}</span>
+                          <span className="font-mono text-[13px] font-medium text-foreground">{formatPrice(price)}</span>
                         ) : (
                           <NA reason="TikTok has not reported a price for this product" />
                         )}

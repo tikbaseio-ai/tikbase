@@ -1,3 +1,4 @@
+import { formatPrice } from '@/lib/format';
 import { Thumb } from '@/components/Thumb';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
@@ -185,7 +186,7 @@ export default function ProductSearch({ autoFocus = false }: { autoFocus?: boole
                         )}
                         {r.sale_price != null && r.sale_price > 0 && (
                           <span className="text-[11px] font-mono text-muted-foreground">
-                            ${r.sale_price.toFixed(2)}
+                            {formatPrice(r.sale_price)}
                           </span>
                         )}
                       </div>

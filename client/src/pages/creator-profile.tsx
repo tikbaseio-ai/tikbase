@@ -9,6 +9,7 @@ import { Face, Thumb } from '@/components/Thumb';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { LockedPreview } from '@/components/UpgradeCard';
+import { affiliateText, AFFILIATE_NA_REASON } from '@/lib/measured';
 import { formatMoney } from '@/lib/format';
 import { productDetailPath } from '@/components/ProductSearch';
 import {
@@ -242,7 +243,7 @@ export default function CreatorProfilePage() {
             <StatTile label="Products, 30d" icon={<Package size={13} />}>{(w30?.products ?? 0).toLocaleString()}</StatTile>
             <StatTile label="Views, 30d" icon={<Eye size={13} />}>{formatViews(w30?.views ?? 0)}</StatTile>
             <StatTile label="Affiliate, 30d" icon={<Percent size={13} />}>
-              {w30 && w30.affiliateIntensity !== null ? `${Math.round(w30.affiliateIntensity * 100)}%` : <NA reason="No videos in this window to measure" />}
+              {affiliateText(w30?.affiliateIntensity) ?? <NA reason={w30 && w30.videos > 0 ? AFFILIATE_NA_REASON : 'No videos in this window to measure'} />}
             </StatTile>
           </div>
 

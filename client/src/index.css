@@ -239,7 +239,12 @@
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;
+    /* Rows run edge to edge with px-5 on a phone. Without the matching snap
+       padding the first chip snaps flush to the edge and loses its left side
+       (the clipped All chip at 300% zoom). */
+    scroll-padding-inline: 1.25rem;
   }
+  @media (min-width: 768px) { .scroll-row { scroll-padding-inline: 0; } }
   .scroll-row::-webkit-scrollbar { display: none; }
   .scroll-row > * { scroll-snap-align: start; flex-shrink: 0; }
 

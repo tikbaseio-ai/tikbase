@@ -7,7 +7,7 @@ import { NA } from '@/components/NA';
 import { Thumb } from '@/components/Thumb';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatPrice } from '@/lib/format';
 import { productDetailPath } from '@/components/ProductSearch';
 import {
   ArrowLeft, ExternalLink, Lock, Store, AlertCircle, Package, ShoppingCart, Layers,
@@ -248,11 +248,11 @@ export default function BrandProfilePage() {
                   <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-[14px] font-medium leading-5 text-foreground">{p.title || p.product_id}</p>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     {p.sale_price != null && p.sale_price > 0 ? (
-                      <span className="font-mono text-[17px] font-semibold tracking-tight text-foreground">${p.sale_price.toFixed(2)}</span>
+                      <span className="font-mono text-[17px] font-semibold tracking-tight text-foreground">{formatPrice(p.sale_price)}</span>
                     ) : (
                       <NA reason="TikTok has not reported a price for this product" />
                     )}
-                    <span className="font-mono text-xs text-muted-foreground">{formatViews(p.sold_count)} sold</span>
+                    <span className="font-mono text-xs text-muted-foreground" title="Lifetime units sold, as reported by TikTok Shop">{formatViews(p.sold_count)} sold lifetime</span>
                   </div>
                   <p className="mt-1 font-mono text-xs text-muted-foreground">
                     {p.gmv30d && p.gmv30d.estRevenue > 0 ? `${formatMoney(p.gmv30d.estRevenue)} est. 30d` : isPaid ? <NA reason="Not ranked in the last 30 days" /> : null}

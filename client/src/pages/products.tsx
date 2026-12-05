@@ -23,9 +23,10 @@ import { SortMenu } from '@/components/SortMenu';
 import { EmptyState } from '@/components/EmptyState';
 import { LoadFailed } from '@/components/LoadFailed';
 import { PageHeader } from '@/components/PageHeader';
+import { coverageText } from '@/lib/coverage';
 import { ProductCard, ProductCardSkeleton } from '@/components/ProductCard';
 import { LockedPreview } from '@/components/UpgradeCard';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatPrice } from '@/lib/format';
 import { motion } from 'framer-motion';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { Link } from 'wouter';
@@ -88,7 +89,7 @@ interface PresetMeta {
 async function fetchProducts(
   niche: string, days: number, page: number, limit: number, sort: string, dir: string,
   preset: PresetId | null = null, presetRange: TrendRange = 7,
-): Promise<{ products: EnrichedProduct[]; total: number; meta: PresetMeta | null }> {
+): Promise<{ products: EnrichedProduct[]; total: number; rankedCount: number | null; meta: PresetMeta | null }> {
   const cacheKey = `${niche}:${days}:${page}:${limit}:${sort}:${dir}:${preset ?? ''}:${preset ? presetRange : ''}`;
   const cached = productCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < PRODUCT_CACHE_TTL) return cached.data;
@@ -108,6 +109,7 @@ async function fetchProducts(
   const result = {
     products: data.products || [],
     total: data.total || 0,
+    rankedCount: preset ? null : (data.rankedCount ?? null),
     meta: preset
       ? { criteria: data.criteria ?? null, pool: data.coverage?.pool ?? 0, evaluated: data.coverage?.evaluated ?? 0, unevaluated: data.coverage?.unevaluated ?? 0 }
       : null,
@@ -182,6 +184,7 @@ export default function ProductsPage() {
   const [timeframe, setTimeframe] = useState(TIMEFRAMES[1]); // "2 Weeks"
   const [pageProducts, setPageProducts] = useState<EnrichedProduct[]>([]);
   const [total, setTotal] = useState(0);
+  const [rankedCount, setRankedCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<SortKey>('estRevenue');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -248,6 +251,7 @@ export default function ProductsPage() {
         if (!cancelled) {
           setPageProducts(res.products);
           setTotal(res.total);
+          setRankedCount(res.rankedCount);
           setPresetMeta(res.meta);
           setLoading(false);
         }
@@ -258,6 +262,7 @@ export default function ProductsPage() {
         // load, and never leaves the previous view on screen under a new name.
         setPageProducts([]);
         setTotal(0);
+        setRankedCount(null);
         setPresetMeta(null);
         setFetchFailed(preset && e.message === 'not-ready'
           ? 'Rankings for this category are not ready yet. Try All, or check back after the next refresh.'
@@ -496,7 +501,7 @@ export default function ProductsPage() {
       </FilterSheet>
 
       <p className="mb-5 text-[13px] leading-relaxed text-muted-foreground" data-testid="view-banner">
-        <span className="font-mono font-semibold text-foreground mr-2">{loading ? '' : `${total.toLocaleString()} products`}</span>
+        <span className="font-mono font-semibold text-foreground mr-2">{loading ? '' : coverageText(isPaid ? total : Math.min(total, pageProducts.length), rankedCount, 'products')}</span>
         {preset && presetMeta
           ? <>
               {presetMeta.criteria}{' '}
@@ -747,7 +752,7 @@ export default function ProductsPage() {
 
                       <td className="py-3.5 px-4 text-right">
                         {price > 0 ? (
-                          <span className="font-mono text-[13px] font-medium text-foreground">${price.toFixed(2)}</span>
+                          <span className="font-mono text-[13px] font-medium text-foreground">{formatPrice(price)}</span>
                         ) : (
                           <NA reason="TikTok has not reported a price for this product" />
                         )}

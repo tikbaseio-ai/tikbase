@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { motion } from 'framer-motion';
 import { Play, ShoppingBag, Users, Bookmark, Ellipsis, LogOut } from 'lucide-react';
@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { useAuth } from '@/lib/auth';
 import { NAV_ITEMS, BOTTOM_ITEMS, isNavActive, ThemeToggle } from '@/components/AppSidebar';
 import { SPRING } from '@/components/Reveal';
+import { WIDE_QUERY } from '@/lib/scroll-reset';
 
 /** The four places used every session. Everything else lives under More. */
 const TABS = [
@@ -46,6 +47,17 @@ export default function MobileNav() {
   const [location] = useLocation();
   const { signOut } = useAuth();
   const [moreOpen, setMoreOpen] = useState(false);
+
+  // The sheet is portalled out of this md:hidden nav, so widening the window
+  // (rotating a tablet, resizing a browser) left it open over the desktop layout.
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE_QUERY);
+    const close = () => { if (mq.matches) setMoreOpen(false); };
+    close();
+    mq.addEventListener('change', close);
+    return () => mq.removeEventListener('change', close);
+  }, []);
+  useEffect(() => { setMoreOpen(false); }, [location]);
 
   const moreItems = [
     ...NAV_ITEMS.filter(i => !TABS.some(t => t.path === i.path)),

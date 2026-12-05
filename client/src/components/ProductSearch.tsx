@@ -1,3 +1,4 @@
+import { formatPrice } from '@/lib/format';
 import { Thumb } from '@/components/Thumb';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
@@ -168,7 +169,7 @@ export default function ProductSearch({ autoFocus = false }: { autoFocus?: boole
                         <div className="text-[11px] text-muted-foreground truncate">
                           {r.seller_name || 'Shop not recorded'}
                           {r.sold_count > 0 && (
-                            <span className="font-mono"> · {compact(r.sold_count)} sold</span>
+                            <span className="font-mono" title="Lifetime units sold, as reported by TikTok Shop"> · {compact(r.sold_count)} sold lifetime</span>
                           )}
                         </div>
                       </div>
@@ -185,7 +186,7 @@ export default function ProductSearch({ autoFocus = false }: { autoFocus?: boole
                         )}
                         {r.sale_price != null && r.sale_price > 0 && (
                           <span className="text-[11px] font-mono text-muted-foreground">
-                            ${r.sale_price.toFixed(2)}
+                            {formatPrice(r.sale_price)}
                           </span>
                         )}
                       </div>

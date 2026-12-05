@@ -788,15 +788,23 @@ export function annotateOpportunity(rows: any[]): {
 // Read the daily precomputed ranking (top-N enriched products) written by
 // pipeline/precompute-rankings.ts. Returns null if the table/row isn't there
 // yet, so the handler transparently falls back to live computation.
+// How many products each window actually ranked. The payload is trimmed to the
+// top 400, so payload.length is a cap, not a count: every category header read
+// "400 products". Remembered here as a side effect of the read that already
+// happens, so the handler can report the real figure without a second query.
+const rankedCounts = new Map<string, number>();
+
 async function readPrecomputed(nicheSlug: string, days: number): Promise<any[] | null> {
   try {
     const supabase = getAdminClient();
     const { data, error } = await supabase
       .from('rankings_cache')
-      .select('payload')
+      .select('payload,product_count')
       .eq('cache_key', `products:${nicheSlug}:${days}`)
       .maybeSingle();
     if (error || !data || !Array.isArray((data as any).payload)) return null;
+    const n = Number((data as any).product_count);
+    if (Number.isFinite(n) && n > 0) rankedCounts.set(`${nicheSlug}:${days}`, n);
     return (data as any).payload as any[];
   } catch {
     return null;
@@ -1400,7 +1408,9 @@ export default async function handler(
 
     return res.json({
       products: sorted.slice(offset, offset + limit),
-      total: products.length, // honest full count even when the page is truncated
+      total: products.length, // what this endpoint can serve (pagination), capped at the stored top N
+      // How many products were ranked in all. Omitted, not guessed, when unknown.
+      ...(rankedCounts.has(cacheKey) ? { rankedCount: Math.max(rankedCounts.get(cacheKey)!, products.length) } : {}),
       page,
       limit,
     });

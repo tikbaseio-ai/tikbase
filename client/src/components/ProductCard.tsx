@@ -7,7 +7,7 @@ import { SaveButton } from '@/components/SaveButton';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
 import { GrowthCell } from '@/components/GrowthCell';
 import { LastMeasuredChip } from '@/components/LastMeasuredChip';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, formatPrice } from '@/lib/format';
 import { formatCompactNumber } from '@/lib/estimates';
 import { productDetailPath } from '@/components/ProductSearch';
 import { pickWindow, salesLabel, windowPhrase } from '@/lib/window-label';
@@ -125,7 +125,7 @@ export function ProductCard({
         </Link>
         <div className="mt-1.5 flex items-center justify-between gap-2">
           {price > 0 ? (
-            <span className="font-mono text-[17px] font-semibold tracking-tight text-foreground">${price.toFixed(2)}</span>
+            <span className="font-mono text-[17px] font-semibold tracking-tight text-foreground">{formatPrice(price)}</span>
           ) : (
             <NA reason="TikTok has not reported a price for this product" />
           )}

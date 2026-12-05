@@ -10,6 +10,7 @@ import { LastMeasuredChip } from '@/components/LastMeasuredChip';
 import { formatMoney } from '@/lib/format';
 import { formatCompactNumber } from '@/lib/estimates';
 import { productDetailPath } from '@/components/ProductSearch';
+import { pickWindow, salesLabel, windowPhrase } from '@/lib/window-label';
 import type { ProductTrend, TrendRange } from '@/lib/trends';
 import type { KalodataFigure } from '@/lib/source-label';
 
@@ -56,6 +57,7 @@ export function ProductCard({
   trendRange,
   onLockedGrowth,
   priority = false,
+  days = 7,
 }: {
   product: CardProduct;
   rank?: number;
@@ -68,8 +70,12 @@ export function ProductCard({
   trendRange: TrendRange;
   onLockedGrowth: () => void;
   priority?: boolean;
+  /** The ranking window the figure and its label describe. */
+  days?: number;
 }) {
-  const w7 = product.windows?.['7'];
+  // The window the list is ranked by, not always 7: a hardcoded 7 showed N/A
+  // on every timeframe whose products were not also in the 7 day payload.
+  const w = pickWindow(product.windows, days);
   const price = product.sale_price || 0;
   return (
     <article
@@ -130,21 +136,21 @@ export function ProductCard({
 
         <div className="mt-3 flex items-end justify-between gap-2 border-t border-border/70 pt-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium text-muted-foreground">Sales this week</p>
-            {w7 && w7.revenue > 0 ? (
+            <p className="text-[11px] font-medium text-muted-foreground">{salesLabel(days)}</p>
+            {w && w.revenue > 0 ? (
               <p className="mt-0.5 flex items-center gap-1.5">
-                <ConfidenceDot hasRealDelta={w7.hasRealDelta} hasRealPrice={w7.hasRealPrice} errorBandPct={w7.errorBandPct} averagedOverDays={w7.averagedOverDays} trendFactor={w7.trendFactor} realizedPriceFactor={w7.realizedPriceFactor} />
+                <ConfidenceDot hasRealDelta={w.hasRealDelta} hasRealPrice={w.hasRealPrice} errorBandPct={w.errorBandPct} averagedOverDays={w.averagedOverDays} trendFactor={w.trendFactor} realizedPriceFactor={w.realizedPriceFactor} />
                 <span className="font-mono text-xl font-bold leading-none tracking-tight text-foreground">
-                  {w7.hasRealPrice ? '' : '≈'}{formatMoney(w7.revenue)}
+                  {w.hasRealPrice ? '' : '≈'}{formatMoney(w.revenue)}
                 </span>
               </p>
-            ) : notTrackedText(w7?.staleSince) ? (
-              <p className="mt-1 text-[12px] text-muted-foreground" title="Our newest sales reading is more than three weeks old, so there is no figure. That is not the same as zero sales." data-testid="not-tracked">{notTrackedText(w7?.staleSince)}</p>
+            ) : notTrackedText(w?.staleSince) ? (
+              <p className="mt-1 text-[12px] text-muted-foreground" title="Our newest sales reading is more than three weeks old, so there is no figure. That is not the same as zero sales." data-testid="not-tracked">{notTrackedText(w?.staleSince)}</p>
             ) : (
-              <p className="mt-1"><NA reason="Not ranked this week, so there is no figure. That is not the same as zero sales." /></p>
+              <p className="mt-1"><NA reason={`Not ranked ${windowPhrase(days)}, so there is no figure. That is not the same as zero sales.`} /></p>
             )}
-            {w7 && w7.unitsSold > 0 && (
-              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{formatCompactNumber(w7.unitsSold)} units</p>
+            {w && w.unitsSold > 0 && (
+              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{formatCompactNumber(w.unitsSold)} units</p>
             )}
             <LastMeasuredChip date={product.last_measured} className="mt-1.5" />
           </div>

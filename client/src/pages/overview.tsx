@@ -118,6 +118,7 @@ export default function OverviewPage() {
                     trendRange={30}
                     onLockedGrowth={() => showPaywall('trends')}
                     priority={idx < 3}
+                    days={timeframe.days}
                   />
                 </Reveal>
               ))}

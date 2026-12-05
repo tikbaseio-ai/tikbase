@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { NICHES, formatViews, authHeader, cacheScope } from '@/lib/supabase';
 import { InfoTip } from '@/components/InfoTip';
 import { creatorProfilePath } from '@/components/CreatorSearch';
+import { coverageText } from '@/lib/coverage';
 import { useSubscription } from '@/hooks/use-subscription';
 import { Users, CalendarClock } from 'lucide-react';
 import { Pager } from '@/components/Pager';
@@ -313,7 +314,7 @@ export default function CreatorsPage() {
       </FilterSheet>
 
       <p className="mb-3 font-mono text-[13px] font-semibold text-foreground">
-        {loading ? '' : `${creatorCount.toLocaleString()} creators ranked`}
+        {loading ? '' : coverageText(total, creatorCount, 'creators')}
       </p>
 
       {/* Modelling disclosure: this page's headline number is an estimate and

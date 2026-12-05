@@ -16,6 +16,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { resolveTier } from './_lib/resolve-tier.js';
+import { synthesizeCreator } from './_lib/creator-fallback.js';
 
 // Free tier sees the first few products, then the upsell. Enforced HERE, not in
 // the UI, so ?limit= and ?page= cannot widen the response.
@@ -113,17 +114,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (profileRes.error) throw new Error(profileRes.error.message);
     const profile = profileRes.data as any;
 
-    // A key with no creator row is a 404 with a stable shape, not a 500 and not
-    // an empty 200 the UI would render as a blank profile.
-    if (!profile?.creator) {
-      return res.status(404).json({ error: 'Creator not found', key });
-    }
-
     if (productsRes.error) throw new Error(productsRes.error.message);
     const productRows = (productsRes.data as any[]) || [];
     const totalProducts = productRows.length ? Number(productRows[0].total_count) || 0 : 0;
 
-    const c = profile.creator;
+    // No creators row is not "no creator": that table lags the pipeline (77k
+    // creator_keys in product_videos had no row), while the RPC above has
+    // already computed windows and top videos from product_videos. Identify the
+    // creator from their videos; only a key with no videos is a 404, with a
+    // stable shape rather than a 500 or an empty 200 the UI would render blank.
+    let c = profile?.creator;
+    if (!c) {
+      const { data: vids, count, error: vErr } = await supabase
+        .from('product_videos')
+        .select('author_name', { count: 'exact' })
+        .eq('creator_key', key)
+        .order('id', { ascending: false })
+        .limit(20);
+      // A failed lookup is a 500, not a 404: "could not ask" is not "not found".
+      if (vErr) throw new Error(vErr.message);
+      c = synthesizeCreator(key, (vids as any[]) || [], count ?? 0, totalProducts);
+      if (!c) return res.status(404).json({ error: 'Creator not found', key });
+    }
+
     const windows = profile.windows || {};
 
     res.setHeader('Cache-Control', 'private, max-age=300');

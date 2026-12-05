@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanTitle, cleanPrice, lowerOnDisagreement } from "./clean-fields.js";
+import { cleanTitle, cleanPrice, lowerOnDisagreement, priceRaises } from "./clean-fields.js";
 import { mergeCandidates, dropBlanks } from "./product-merge.js";
 
 test("cleanTitle decodes entities once, collapses whitespace, trims", () => {
@@ -43,4 +43,19 @@ test("ingest: a corrupt price never overwrites a stored one, titles arrive clean
   ]);
   assert.equal(merged[0].sale_price, 12.5);
   assert.equal(dropBlanks({ sale_price: 3000, original_price: 25, title: " x y " }).original_price, 25);
+});
+
+test("priceRaises keeps usable snapshot prices only and sets a one-third threshold", () => {
+  const r = priceRaises([
+    { product_id: 1, sale_price: 12.63 },
+    { product_id: 2, sale_price: 0.49 },     // under $1: glitchy, never used
+    { product_id: 3, sale_price: 9878.7 },   // over 2000: junk
+    { product_id: 4, sale_price: null },
+    { product_id: 5, sale_price: "8.26" },
+    { product_id: 6, sale_price: 1 },
+  ]);
+  assert.deepEqual(r.map((x) => x.product_id), ["1", "5", "6"]);
+  assert.equal(r[0].sale_price, 12.63);
+  assert.ok(Math.abs(r[0].threshold - 4.21) < 1e-9);
+  assert.equal(r[1].sale_price, 8.26);
 });

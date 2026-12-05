@@ -521,9 +521,8 @@ function isStaleServed(c, today) {
 /**
  * Which products are due today, in the order they will be read.
  *
- * Due: on its phase day (and not read within the last half cadence, so a
- * product pulled forward yesterday is not read again today), or overdue by a
- * full cadence. T1 is due every day. A non-T1 product that already has a
+ * Due: on its phase day (and read at least two thirds of a cadence ago), a cadence plus a day since its
+ * last reading, or never read. T1 is due every day. A non-T1 product that already has a
  * reading today (a free shop-search reading) is skipped; T1 is skipped only if
  * it already has a DETAIL reading today (it needs stock and related videos).
  *
@@ -548,8 +547,16 @@ export function selectDue({ assigned, today, shrink, readToday = new Set(), deta
     const overdue = since == null ? NEVER : since / cadence;
     const catchup = tier !== "T1" && tier !== "T2" && isStaleServed(c, today);
     const onPhase = cadence === 1 || dn % cadence === phaseOf(c.id, cadence);
-    const rested = since == null || cadence === 1 || since >= Math.ceil(cadence / 2);
-    if (!((onPhase && rested) || overdue >= 1 || catchup)) continue;
+    // Rested: two thirds of a cadence since the last reading. A product read off
+    // its phase (pulled forward, read for free by a shop search, or caught up
+    // after a gap) is not read again on its next phase day if that is soon,
+    // which would spend an extra credit and shorten its spacing for nothing.
+    const rested = since == null || cadence === 1 || since >= Math.ceil((2 * cadence) / 3);
+    // Late: a full cadence plus one day. That day of grace is what keeps the
+    // read days fixed: a late product is not pulled onto a new phase while its
+    // own phase day is one day away. Cadence 21 + 1 = 22, the longest 30-day-valid gap.
+    const late = since != null && since >= cadence + 1;
+    if (!((onPhase && rested) || late || since == null || catchup)) continue;
     const group = catchup ? "CATCHUP" : tier;
     due.push({ c, tier, group, overdue, cadence });
   }
@@ -629,7 +636,7 @@ export function buildDailyList({
   return {
     ids, tierById, dueCount, pulled, explored, cut, byGroup,
     catchup: byGroup.CATCHUP,
-    catchupLeft: assigned.filter((c) => isStaleServed(c, today) && !ids.includes(c.id)).length,
+    catchupLeft: assigned.filter((c) => isStaleServed(c, today) && !seen.has(c.id)).length,
   };
 }
 

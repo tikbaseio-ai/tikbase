@@ -24,7 +24,12 @@ export const NEW_WITHIN_DAYS = 30;
 export interface PoolRow {
   product_id: string;
   created_at?: string | null;
-  metrics?: { estRevenue?: number | null; hasRealDelta?: boolean } | null;
+  metrics?: {
+    estRevenue?: number | null;
+    hasRealDelta?: boolean;
+    estimateBasis?: string | null;
+    averagedOverDays?: number | null;
+  } | null;
   distinct_creators?: number | null;
   affiliate_intensity?: number | null;
   [k: string]: unknown;
@@ -40,6 +45,19 @@ export interface PresetResult<R> {
 
 const median = (xs: number[]): number | null =>
   xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : null;
+
+/**
+ * Sales backed by snapshots rather than by a views model. The estimator now
+ * labels most snapshot-backed figures 'averaged' (a measured sales rate over
+ * several days) and sets hasRealDelta only for a day-over-day delta, so testing
+ * hasRealDelta alone matched almost nothing and High Potential came back empty.
+ * Same definition as revenueBasis() in api/export-products.ts.
+ */
+export function isMeasuredSales(m: PoolRow['metrics']): boolean {
+  if (!m) return false;
+  if (m.hasRealDelta === true) return true;
+  return m.estimateBasis === 'averaged' && Number(m.averagedOverDays) > 0;
+}
 
 const rev = (r: PoolRow) => Number(r.metrics?.estRevenue) || 0;
 
@@ -81,7 +99,7 @@ export function applyPreset<R extends PoolRow>(
         const t = growthOf(r);
         return (
           !!t && t.growth! >= 0 &&
-          r.metrics?.hasRealDelta === true &&
+          isMeasuredSales(r.metrics) &&
           revFloor != null && rev(r) >= revFloor &&
           creatorCeil != null && r.distinct_creators != null && r.distinct_creators <= creatorCeil &&
           r.affiliate_intensity != null && r.affiliate_intensity > 0

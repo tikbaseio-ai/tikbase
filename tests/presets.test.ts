@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyPreset, type PoolRow } from '../api/_lib/presets';
+import { applyPreset, isMeasuredSales, type PoolRow } from '../api/_lib/presets';
 import type { Trend } from '../api/_lib/trend-math';
 
 const NOW = Date.parse('2026-11-12T00:00:00Z');
@@ -71,4 +71,17 @@ test('new: only products first seen inside 30 days, by revenue', () => {
   ];
   const r = applyPreset('new', pool, new Map(), 7, NOW);
   assert.deepEqual(r.rows.map((x) => x.product_id), ['n2', 'n1']);
+});
+
+test('averaged snapshot-backed sales count as measured for High Potential', () => {
+  const pool = [
+    row('averaged', { distinct_creators: 2, metrics: { estRevenue: 1000, hasRealDelta: false, estimateBasis: 'averaged', averagedOverDays: 14 } }),
+    row('modeled', { distinct_creators: 2, metrics: { estRevenue: 1000, hasRealDelta: false, estimateBasis: 'heuristic' } }),
+    row('averaged-no-days', { distinct_creators: 2, metrics: { estRevenue: 1000, hasRealDelta: false, estimateBasis: 'averaged', averagedOverDays: null } }),
+  ];
+  const trends = new Map(pool.map((p) => [p.product_id, trend(0.1)]));
+  const r = applyPreset('high-potential', pool, trends, 7, NOW);
+  assert.deepEqual(r.rows.map((x) => x.product_id), ['averaged']);
+  assert.equal(isMeasuredSales(null), false);
+  assert.equal(isMeasuredSales({ hasRealDelta: true }), true);
 });

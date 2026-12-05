@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Switch, Route, Router, Redirect, Link, useLocation } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -29,6 +29,7 @@ import ScriptsPage from "@/pages/scripts";
 import PlansPage from "@/pages/plans";
 import BillingPage from "@/pages/billing";
 import SettingsPage from "@/pages/settings";
+import { shouldResetScroll } from "@/lib/scroll-reset";
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/login";
 import SignupPage from "@/pages/signup";
@@ -72,6 +73,12 @@ function AliasRoute({ to }: { to: string }) {
 
 function DashboardLayout() {
   const [location] = useLocation();
+  // Each tab opens at its top, not wherever the previous one was scrolled to.
+  const lastLocation = useRef<string | null>(null);
+  useEffect(() => {
+    if (shouldResetScroll(lastLocation.current, location)) window.scrollTo(0, 0);
+    lastLocation.current = location;
+  }, [location]);
   return (
     <div className="flex min-h-[100dvh] bg-background">
       <AppSidebar />

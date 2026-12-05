@@ -93,7 +93,7 @@ export default function SavedPage() {
                     <NA reason="TikTok has not reported a price for this product" />
                   )}
                   <span className="font-mono text-xs text-muted-foreground">
-                    {product.sold_count > 0 ? `${formatCompactNumber(product.sold_count)} sold` : ''}
+                    {product.sold_count > 0 ? `${formatCompactNumber(product.sold_count)} sold lifetime` : ''}
                   </span>
                 </div>
               </article>

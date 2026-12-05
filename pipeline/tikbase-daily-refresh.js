@@ -59,7 +59,6 @@ import {
   persistTierState,
   loadRecentVideoStats,
   recordViewSnapshots,
-  isMissingSchema,
 } from "./fetch-io.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
 import { planVideoWrites, loadExistingVideos, applyVideoUpdates } from "./video-freshness.js";

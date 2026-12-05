@@ -1,8 +1,10 @@
 /**
  * discover-videos.js
  *
- * Finds TikTok videos for top products by searching product names.
- * This is critical for accurate view counts — keyword search in the
+ * Finds TikTok videos for top products by searching product names. Under the
+ * tiered fetch strategy (the default) it looks for RECENT videos (posted this
+ * week) of the head products; FETCH_STRATEGY=legacy keeps the undated search.
+ * * This is critical for accurate view counts — keyword search in the
  * main pipeline only finds a small fraction of videos for each product.
  *
  * Usage:  node pipeline/discover-videos.js
@@ -14,6 +16,23 @@ import { deriveCreatorKey } from "../shared/creator-key.js";
 import { DISCOVER_QUERIES_PER_PRODUCT } from "./call-budget.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
 import { planVideoWrites, applyVideoUpdates, extractVideoId, toCount } from "./video-freshness.js";
+import {
+  resolveFetchStrategy,
+  VIDEO_RECENCY_PRODUCTS,
+  VIDEO_RECENT_DAYS,
+  VIDEO_VIEW_SNAPSHOT_MAX_AGE_DAYS,
+} from "./fetch-config.js";
+import { scoreAll, assignTiers, pickRecencyProducts } from "./fetch-scheduler.js";
+import {
+  caps,
+  probeSchema,
+  loadProducts,
+  attachReadings,
+  loadServed,
+  loadKalodataIds,
+  loadRecentVideoStats,
+  recordViewSnapshots,
+} from "./fetch-io.js";
 
 const SCRAPECREATORS_API_KEY = process.env.SCRAPECREATORS_API_KEY;
 const SUPABASE_URL =
@@ -30,6 +49,55 @@ if (!SCRAPECREATORS_API_KEY || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 const API_BASE = "https://api.scrapecreators.com";
 const RATE_LIMIT_MS = 300;
+
+// FETCH_STRATEGY=legacy keeps the undated "under-covered ranked products"
+// search. Anything else searches for RECENT videos of the head products.
+const TIERED = resolveFetchStrategy(process.env.FETCH_STRATEGY) === "tiered-v1";
+// ScrapeCreators search params, as already used by pipeline/query-variation.js
+// (documented at docs.scrapecreators.com/v1/tiktok/search/keyword).
+const RECENCY_PARAMS = "&sort_by=date-posted&date_posted=this-week";
+
+function todayUtc() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * The head products with the fewest videos posted in the last 7 days, weighted
+ * by their GMV rate (priority = gmvRate / (1 + recent videos)). Tiers and rates
+ * are recomputed here from stored readings, the same way the refresh step
+ * does (and without persisting anything), so the two steps agree.
+ */
+async function selectRecencyProducts(limit) {
+  const date = todayUtc();
+  const products = await loadProducts(supabase);
+  await attachReadings(supabase, products, date);
+  const served = await loadServed(supabase);
+  const kalo = await loadKalodataIds(supabase, date);
+  for (const c of products.values()) {
+    c.served = served.get(c.id);
+    c.kalodataListed = kalo.has(c.id);
+  }
+  const { assigned } = assignTiers(scoreAll([...products.values()], date), date, { hysteresis: caps.tierState });
+  const head = assigned.filter((c) => c.tier === "T1" || c.tier === "T2");
+  const recent = await loadRecentVideoStats(supabase, head.map((c) => c.id), VIDEO_RECENT_DAYS);
+  const recentCount = new Map([...recent].map(([id, v]) => [id, v.count]));
+  const picked = pickRecencyProducts(assigned, recentCount, limit);
+  const titles = new Map();
+  for (let i = 0; i < picked.length; i += 100) {
+    const { data, error } = await supabase
+      .from("products")
+      .select("product_id,title")
+      .in("product_id", picked.slice(i, i + 100).map((c) => c.id));
+    if (error) throw new Error(`titles: ${error.message}`);
+    for (const r of data || []) titles.set(String(r.product_id), r.title);
+  }
+  const withFresh = picked.filter((c) => (recentCount.get(c.id) || 0) > 0).length;
+  console.log(
+    `${head.length} head products (T1 + T2); recent-video check for ${picked.length} with the most GMV and the fewest ` +
+    `videos in the last ${VIDEO_RECENT_DAYS} days (${picked.length - withFresh} have none)\n`,
+  );
+  return picked.map((c) => ({ product_id: c.id, title: titles.get(c.id), score: c.gmvRate }));
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -107,7 +175,7 @@ async function main() {
   const startTime = Date.now();
   console.log(`discover-videos started at ${new Date().toISOString()}\n`);
 
-  const DISCOVER_LIMIT = Number(process.env.DISCOVER_LIMIT) || 400;
+  const DISCOVER_LIMIT = Number(process.env.DISCOVER_LIMIT) || (TIERED ? VIDEO_RECENCY_PRODUCTS : 400);
   // Worst case is one search per generated query, and generateQueries keeps
   // DISCOVER_QUERIES_PER_PRODUCT of them. Products with a thin title spend
   // fewer; the preflight holds the balance against the ceiling.
@@ -135,48 +203,59 @@ async function main() {
   // well-covered product; they only ever fill an otherwise-empty page.
   const MIN_VIEWS = Number(process.env.DISCOVER_MIN_VIEWS) || 1000;
 
-  // List the ranking keys first (lightweight — no payloads), then read each
-  // payload individually. Fetching all payloads at once times out because each
-  // is a large 400-product JSON blob.
-  const { data: keyRows, error } = await supabase
-    .from("rankings_cache")
-    .select("cache_key")
-    .like("cache_key", "products:%");
-
-  if (error) {
-    console.error("Error reading rankings_cache:", error.message);
-    process.exit(1);
-  }
-
-  // Dedupe by product_id across all niche/timeframe rankings, keeping the
-  // highest estimated revenue seen (so we discover top-displayed products first).
-  const candidates = new Map();
-  for (const { cache_key } of keyRows || []) {
-    const { data: one, error: rowErr } = await supabase
+  let products;
+  if (TIERED) {
+    await probeSchema(supabase);
+    try {
+      products = await selectRecencyProducts(DISCOVER_LIMIT);
+    } catch (err) {
+      console.error("Could not choose head products:", err.message);
+      process.exit(1);
+    }
+  } else {
+    // List the ranking keys first (lightweight — no payloads), then read each
+    // payload individually. Fetching all payloads at once times out because each
+    // is a large 400-product JSON blob.
+    const { data: keyRows, error } = await supabase
       .from("rankings_cache")
-      .select("payload")
-      .eq("cache_key", cache_key)
-      .maybeSingle();
-    if (rowErr || !one) continue;
-    for (const p of one.payload || []) {
-      if (!p || !p.product_id) continue;
-      const vidCount = Array.isArray(p.topVideos) ? p.topVideos.length : 0;
-      if (vidCount >= MIN_VIDEOS) continue; // already has enough videos
-      const score = p.metrics?.estRevenue || 0;
-      const prev = candidates.get(p.product_id);
-      if (!prev || score > prev.score) {
-        candidates.set(p.product_id, { product_id: p.product_id, title: p.title, score });
+      .select("cache_key")
+      .like("cache_key", "products:%");
+
+    if (error) {
+      console.error("Error reading rankings_cache:", error.message);
+      process.exit(1);
+    }
+
+    // Dedupe by product_id across all niche/timeframe rankings, keeping the
+    // highest estimated revenue seen (so we discover top-displayed products first).
+    const candidates = new Map();
+    for (const { cache_key } of keyRows || []) {
+      const { data: one, error: rowErr } = await supabase
+        .from("rankings_cache")
+        .select("payload")
+        .eq("cache_key", cache_key)
+        .maybeSingle();
+      if (rowErr || !one) continue;
+      for (const p of one.payload || []) {
+        if (!p || !p.product_id) continue;
+        const vidCount = Array.isArray(p.topVideos) ? p.topVideos.length : 0;
+        if (vidCount >= MIN_VIDEOS) continue; // already has enough videos
+        const score = p.metrics?.estRevenue || 0;
+        const prev = candidates.get(p.product_id);
+        if (!prev || score > prev.score) {
+          candidates.set(p.product_id, { product_id: p.product_id, title: p.title, score });
+        }
       }
     }
+
+    products = [...candidates.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, DISCOVER_LIMIT);
+
+    console.log(
+      `${candidates.size} under-covered products in rankings (<${MIN_VIDEOS} videos); discovering for top ${products.length} by revenue\n`,
+    );
   }
-
-  const products = [...candidates.values()]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, DISCOVER_LIMIT);
-
-  console.log(
-    `${candidates.size} under-covered products in rankings (<${MIN_VIDEOS} videos); discovering for top ${products.length} by revenue\n`,
-  );
 
   const allNewVideos = [];
   // Videos this run saw again that are already stored. Their counts are fresh
@@ -212,7 +291,7 @@ async function main() {
     for (const query of queries) {
       try {
         const data = await apiFetch(
-          `/v1/tiktok/search/keyword?query=${encodeURIComponent(query)}&count=30`
+          `/v1/tiktok/search/keyword?query=${encodeURIComponent(query)}&count=30${TIERED ? RECENCY_PARAMS : ""}`
         );
         await sleep(RATE_LIMIT_MS);
         queriesRun++;
@@ -352,6 +431,12 @@ async function main() {
       `(${plan.unchanged} unchanged` + (applied.failed ? `, ${applied.failed} failed` : "") + ")"
     );
   }
+
+  // View history for every matched video this run saw (no extra call).
+  const viewRows = await recordViewSnapshots(supabase, [...allNewVideos, ...seenAgain], todayUtc(), {
+    maxAgeDays: VIDEO_VIEW_SNAPSHOT_MAX_AGE_DAYS,
+  });
+  if (caps.viewSnapshots) console.log(`  View snapshots written: ${viewRows}`);
 
   // Optional thumbnail refresh via TikTok oEmbed. OFF by default: oEmbed calls
   // are slow/unreliable and previously ran with no timeout on every video,

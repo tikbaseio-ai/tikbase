@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'wouter';
 import { NICHES, formatViews, authHeader, cacheScope } from '@/lib/supabase';
 import { InfoTip } from '@/components/InfoTip';
+import { affiliateText, measuredText, AFFILIATE_NA_REASON, CONFIDENCE_NA_REASON } from '@/lib/measured';
 import { creatorProfilePath } from '@/components/CreatorSearch';
 import { useSubscription } from '@/hooks/use-subscription';
 import { Users, CalendarClock } from 'lucide-react';
@@ -104,12 +105,13 @@ const CONFIDENCE_TITLE =
 // backed by measured deltas. Same vocabulary as the products dot: the accent is
 // measured, amber is modelled.
 function ConfidenceMark({ value }: { value: number }) {
-  const pct = Math.round(value * 100);
+  const text = measuredText(value);
+  if (text === null) return <NA reason={`${CONFIDENCE_NA_REASON} ${CONFIDENCE_TITLE}`} />;
   const tone = value >= 0.66 ? 'bg-primary' : value >= 0.33 ? 'bg-warning/70' : 'bg-warning/30';
   return (
-    <span className="inline-flex cursor-help items-center gap-1.5" title={`${CONFIDENCE_TITLE} This creator: ${pct}%.`}>
-      <span className={`inline-block h-2 w-2 rounded-full ${tone} ${value === 0 ? 'ring-1 ring-inset ring-warning/50' : ''}`} />
-      <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{pct}% measured</span>
+    <span className="inline-flex cursor-help items-center gap-1.5" title={`${CONFIDENCE_TITLE} This creator: ${Math.round(value * 100)}%.`}>
+      <span className={`inline-block h-2 w-2 rounded-full ${tone}`} />
+      <span className="whitespace-nowrap font-mono text-[11px] text-muted-foreground">{text}</span>
     </span>
   );
 }
@@ -189,7 +191,7 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
         <Stat label="Videos">{c.metrics.videosPosted.toLocaleString()}</Stat>
         <Stat label="Products">{c.metrics.distinctProducts.toLocaleString()}</Stat>
         <Stat label="Views">{formatViews(c.metrics.viewsOnWindowVideos)}</Stat>
-        <Stat label="Affiliate">{Math.round(c.metrics.affiliateIntensity * 100)}%</Stat>
+        <Stat label="Affiliate">{affiliateText(c.metrics.affiliateIntensity) ?? <NA reason={AFFILIATE_NA_REASON} />}</Stat>
       </div>
 
       {c.topProducts.length > 0 && (

@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/EmptyState';
 import { SaveButton } from '@/components/SaveButton';
 import { useBookmarks } from '@/lib/bookmarks';
+import { affiliateText, AFFILIATE_NA_REASON } from '@/lib/measured';
 import { formatMoney, formatPrice } from '@/lib/format';
 import { formatGrowth } from '@/lib/trends';
 import { ConfidenceDot } from '@/components/ConfidenceDot';
@@ -351,7 +352,7 @@ export default function ProductDetailPage() {
                 </InfoTip>
               }
             >
-              {w30 && w30.affiliateIntensity !== null ? `${Math.round(w30.affiliateIntensity * 100)}%` : <NA reason="No videos in this window to measure" />}
+              {affiliateText(w30?.affiliateIntensity) ?? <NA reason={w30 && w30.videos > 0 ? AFFILIATE_NA_REASON : 'No videos in this window to measure'} />}
             </StatTile>
           </div>
 

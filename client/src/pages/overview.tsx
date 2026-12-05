@@ -130,7 +130,7 @@ export default function OverviewPage() {
         </section>
 
         <section>
-          <SectionHead icon={<Play size={16} />} title="Top 5 videos by views per day" to="/dashboard" testId="overview-view-all-videos" />
+          <SectionHead icon={<Play size={16} />} title="Top 5 videos by views per day" to="/dashboard/videos" testId="overview-view-all-videos" />
           {loading ? (
             <div className={RAIL} role="status" aria-label="Loading videos">
               {Array.from({ length: 5 }, (_, i) => <div key={i} className="w-[44vw] max-w-[220px] md:w-auto md:max-w-none"><VideoCardSkeleton /></div>)}

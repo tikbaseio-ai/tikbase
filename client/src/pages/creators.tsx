@@ -264,12 +264,13 @@ export default function CreatorsPage() {
         title="Top Creators"
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-1.5">
-            Ranked by estimated sales influence across TikTok Shop products
+            Ranked by our modeled GMV across TikTok Shop products
             <InfoTip size={14}>
               Creators ranked by <span className="font-semibold text-foreground">modeled GMV</span>:
               each product&apos;s estimated revenue for the window, split across the creators who
               posted about it in proportion to their share of views on that product&apos;s window
-              videos. It is an attribution model, not measured payouts.
+              videos. It is an attribution model, not measured payouts. The order always uses this
+              figure (shown as Ours where another source supplies the headline Est. GMV).
             </InfoTip>
           </span>
         }

@@ -1,5 +1,10 @@
 name: Daily TikBase Refresh
 
+# A manual run with daily_call_budget set shows up as "capped test" in the run
+# list, and the scheduled-run guard below ignores those. A small test run must
+# not make the next full-budget cron skip.
+run-name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.daily_call_budget != '') && format('Daily TikBase Refresh (capped test, budget {0})', github.event.inputs.daily_call_budget) || 'Daily TikBase Refresh' }}
+
 on:
   schedule:
     - cron: "0 6 * * *" # 6:00 AM UTC daily (unchanged)
@@ -28,6 +33,10 @@ on:
         description: "Products to run video discovery for. The refresh step counts this toward the credit preflight."
         required: false
         default: "150"
+      phase1_query_limit:
+        description: "Keyword searches in phase 1 (blank keeps 150 of 215). Use it to shrink a capped test run."
+        required: false
+        default: ""
       fetch_strategy:
         description: "tiered-v1 (default) or legacy (the old hot + rotation selection)."
         required: false
@@ -86,7 +95,7 @@ jobs:
       # PHASE1_QUERY_LIMIT (default 150 of 215) queries runs each night; set the
       # variable to 0 to run all of them.
       PHASE1_QUERY_VARIATION: ${{ vars.PHASE1_QUERY_VARIATION || 'rotate' }}
-      PHASE1_QUERY_LIMIT: ${{ vars.PHASE1_QUERY_LIMIT || '' }}
+      PHASE1_QUERY_LIMIT: ${{ github.event.inputs.phase1_query_limit || vars.PHASE1_QUERY_LIMIT || '' }}
 
     steps:
       # Scheduled runs only. A manual dispatch always runs. Skips when another
@@ -102,7 +111,7 @@ jobs:
           since=$(date -u -d '18 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           n=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-refresh.yml/runs" \
                 -f per_page=50 -f "created=>=${since}" \
-                --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
+                --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select((.display_title // .name // \"\") | contains(\"capped test\") | not) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
           echo "other refresh runs in the last 18h that succeeded or are still going: ${n}"
           if [ "${n}" -gt 0 ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"

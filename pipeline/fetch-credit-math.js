@@ -188,7 +188,7 @@ export function formatCreditMath(inputs = DEFAULT_INPUTS) {
   lines.push(`  phase 2 shop searches                       ${n(f.phase2)}`);
   lines.push(`  no-count products                           ${n(f.nullSold)}`);
   lines.push(`  phase 4 price lookups                       ${n(f.phase4)}`);
-  lines.push(`  video recency (${VIDEO_RECENCY_PRODUCTS} x ${VIDEO_RECENCY_QUERIES_PER_PRODUCT})                  ${n(f.videoRecency)}`);
+  lines.push(`  video recency (${VIDEO_RECENCY_PRODUCTS} x ${VIDEO_RECENCY_QUERIES_PER_PRODUCT})                 ${n(f.videoRecency)}`);
   lines.push(`  retry reserve (a ceiling, ~110 used)        ${n(f.retryReserve)}`);
   lines.push(`  TOTAL                                       ${n(s.total)}   (${Math.round(s.total * 30 / 1000).toLocaleString("en-US")}k a month)`);
   lines.push("");

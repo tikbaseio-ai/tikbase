@@ -9,7 +9,7 @@ import { SPRING } from '@/components/Reveal';
 
 /** The four places used every session. Everything else lives under More. */
 const TABS = [
-  { path: '/dashboard', label: 'Videos', icon: Play },
+  { path: '/dashboard/videos', label: 'Videos', icon: Play },
   { path: '/dashboard/products', label: 'Products', icon: ShoppingBag },
   { path: '/dashboard/creators', label: 'Creators', icon: Users },
   { path: '/dashboard/saved', label: 'Saved', icon: Bookmark },

@@ -211,7 +211,9 @@ export default function CreatorProfilePage() {
             <h2 className="text-xl font-semibold tracking-tight text-foreground">Last 30 days</h2>
             <InfoTip size={12}>
               Computed live from this creator&apos;s videos. A video counts toward a window by
-              its post date; views are lifetime counts on videos posted in that window.
+              its post date; views are lifetime counts on videos posted in that window. The
+              leaderboard is computed nightly, so its 30 day counts can include a video that has
+              since aged out of the window.
             </InfoTip>
           </div>
           <div className="mb-12 grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-5 [&>*:last-child]:col-span-2 lg:[&>*:last-child]:col-span-1">
@@ -236,10 +238,10 @@ export default function CreatorProfilePage() {
                 <NA reason="No modeled figure: this creator promotes products we do not rank." />
               )}
             </StatTile>
-            <StatTile label="Videos" icon={<Video size={13} />}>{(w30?.videos ?? 0).toLocaleString()}</StatTile>
-            <StatTile label="Products" icon={<Package size={13} />}>{(w30?.products ?? 0).toLocaleString()}</StatTile>
-            <StatTile label="Views" icon={<Eye size={13} />}>{formatViews(w30?.views ?? 0)}</StatTile>
-            <StatTile label="Affiliate" icon={<Percent size={13} />}>
+            <StatTile label="Videos, 30d" icon={<Video size={13} />}>{(w30?.videos ?? 0).toLocaleString()}</StatTile>
+            <StatTile label="Products, 30d" icon={<Package size={13} />}>{(w30?.products ?? 0).toLocaleString()}</StatTile>
+            <StatTile label="Views, 30d" icon={<Eye size={13} />}>{formatViews(w30?.views ?? 0)}</StatTile>
+            <StatTile label="Affiliate, 30d" icon={<Percent size={13} />}>
               {w30 && w30.affiliateIntensity !== null ? `${Math.round(w30.affiliateIntensity * 100)}%` : <NA reason="No videos in this window to measure" />}
             </StatTile>
           </div>

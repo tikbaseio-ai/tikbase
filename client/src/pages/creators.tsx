@@ -125,7 +125,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /** One creator: who they are, the modeled GMV as the headline, and the products they move as pictures. */
-function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
+function CreatorCard({ c, rank, days }: { c: Creator; rank: number; days: number }) {
   const name = c.display_name || c.handle || c.creator_key;
   const hasGmv = c.metrics.attributedGmv > 0;
   return (
@@ -187,9 +187,9 @@ function CreatorCard({ c, rank }: { c: Creator; rank: number }) {
       </div>
 
       <div className="mt-5 grid grid-cols-4 gap-3 border-t border-border/70 pt-4">
-        <Stat label="Videos">{c.metrics.videosPosted.toLocaleString()}</Stat>
+        <Stat label={`Videos, ${days}d`}>{c.metrics.videosPosted.toLocaleString()}</Stat>
         <Stat label="Products">{c.metrics.distinctProducts.toLocaleString()}</Stat>
-        <Stat label="Views">{formatViews(c.metrics.viewsOnWindowVideos)}</Stat>
+        <Stat label={`Views, ${days}d`}>{formatViews(c.metrics.viewsOnWindowVideos)}</Stat>
         <Stat label="Affiliate">{Math.round(c.metrics.affiliateIntensity * 100)}%</Stat>
       </div>
 
@@ -265,12 +265,13 @@ export default function CreatorsPage() {
         title="Top Creators"
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-1.5">
-            Ranked by estimated sales influence across TikTok Shop products
+            Ranked by our modeled GMV across TikTok Shop products
             <InfoTip size={14}>
               Creators ranked by <span className="font-semibold text-foreground">modeled GMV</span>:
               each product&apos;s estimated revenue for the window, split across the creators who
               posted about it in proportion to their share of views on that product&apos;s window
-              videos. It is an attribution model, not measured payouts.
+              videos. It is an attribution model, not measured payouts. The order always uses this
+              figure (shown as Ours where another source supplies the headline Est. GMV).
             </InfoTip>
           </span>
         }
@@ -376,7 +377,7 @@ export default function CreatorsPage() {
         <>
           <div className={GRID}>
             {creators.map((c, i) => (
-              <CreatorCard key={c.creator_key} c={c} rank={(page - 1) * limit + i + 1} />
+              <CreatorCard key={c.creator_key} c={c} rank={(page - 1) * limit + i + 1} days={window.days} />
             ))}
           </div>
 

@@ -102,6 +102,7 @@ function DashboardLayout() {
           <ErrorBoundary resetKey={location}>
             <Switch>
               <Route path="/dashboard" component={VideosPage} />
+              <Route path="/dashboard/videos" component={VideosPage} />
               <Route path="/dashboard/overview" component={OverviewPage} />
               <Route path="/dashboard/products" component={ProductsPage} />
               <Route path="/dashboard/creators" component={CreatorsPage} />
@@ -144,6 +145,14 @@ function RootRedirect() {
   return <LandingPage />;
 }
 
+/** /pricing: the public pricing section for visitors, the in-app plans page for members. */
+function PricingRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <PageSplash />;
+  if (user) return <Redirect to="/dashboard/plans" />;
+  return <LandingPage scrollToId="pricing" />;
+}
+
 function PublicRoute({ component: Component }: { component: React.ComponentType }) {
   const { user, loading } = useAuth();
   if (loading) return <PageSplash />;
@@ -165,6 +174,7 @@ function AppRouter() {
       <Route path="/signup"><PublicRoute component={SignupPage} /></Route>
       <Route path="/forgot-password"><PublicRoute component={ForgotPasswordPage} /></Route>
       <Route path="/subscription-success" component={SubscriptionSuccessPage} />
+      <Route path="/pricing" component={PricingRoute} />
       <Route path="/terms" component={TermsPage} />
       <Route path="/privacy" component={PrivacyPage} />
       <Route path="/contact" component={ContactPage} />

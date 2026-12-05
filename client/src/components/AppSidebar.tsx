@@ -1,11 +1,12 @@
 import { Link, useLocation } from 'wouter';
+import { isNavActive } from '@/lib/nav-active';
 import { LayoutDashboard, Play, ShoppingBag, Users, Bookmark, PenLine, CreditCard, Receipt, Settings, LogOut, Sun, Moon, Monitor } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useTheme, type ThemeChoice } from '@/lib/theme';
 
 export const NAV_ITEMS = [
   { path: '/dashboard/overview', label: 'Overview', icon: LayoutDashboard },
-  { path: '/dashboard', label: 'Videos', icon: Play },
+  { path: '/dashboard/videos', label: 'Videos', icon: Play },
   { path: '/dashboard/products', label: 'Products', icon: ShoppingBag },
   // One term for the people in the leaderboard: creators. The tab bar says
   // "Creators", the page says "Top Creators".
@@ -20,18 +21,7 @@ export const BOTTOM_ITEMS = [
   { path: '/dashboard/settings', label: 'Settings', icon: Settings },
 ];
 
-/**
- * A destination is active on its own page and on the detail pages beneath it
- * (a product page keeps Products lit). The dashboard root is exact-match only,
- * otherwise Videos would be lit everywhere.
- */
-export function isNavActive(location: string, path: string): boolean {
-  if (path === '/dashboard') return location === path;
-  if (path === '/dashboard/products') return location === path || location.startsWith('/dashboard/product/');
-  if (path === '/dashboard/creators') return location === path || location.startsWith('/dashboard/creator/');
-  if (path === '/dashboard/scripts') return location === path || location.startsWith('/dashboard/scripts/');
-  return location === path;
-}
+export { isNavActive };
 
 export function LogoMark({ className = 'h-8 w-8 text-[13px]' }: { className?: string }) {
   return (

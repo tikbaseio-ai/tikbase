@@ -72,8 +72,28 @@ export function trendReason(t: ProductTrend | undefined, range: TrendRange): str
     case 'stale':
       return 'This product has not been snapshotted recently, so any trend would be out of date.';
     case 'short-history':
-      return `We hold ${t.historyDays} days of sales history for this product; a ${range}-day comparison needs ${range * 2}.`;
+      // Two different causes, and the old text blamed the first for both: a
+      // product with 102 days of history was told a 30 day comparison "needs
+      // 60". Past 2x the range the history is long enough; what is missing is
+      // snapshots inside the two windows (gaps wider than the interpolation limit).
+      return t.historyDays >= range * 2
+        ? `We hold ${t.historyDays} days of sales history, but too few daily snapshots inside the last ${range * 2} days to compare two ${range}-day periods.`
+        : `We hold ${t.historyDays} days of sales history for this product; a ${range}-day comparison needs ${range * 2}.`;
     case 'too-few-sales':
       return `Fewer than 10 units sold in the earlier ${range} days, so a percentage would be noise.`;
   }
+}
+
+/** The line under an empty sales chart. The reason already says how much history exists for short-history, so it is not repeated. */
+export function emptyChartText(t: ProductTrend | null, range: TrendRange): string {
+  if (!t) return 'No sales history for this product.';
+  const reason = trendReason(t, range);
+  return t.status === 'no-history' || t.status === 'short-history'
+    ? reason
+    : `${reason} We hold ${t.historyDays} days of history.`;
+}
+
+/** Y-axis title with its unit. */
+export function axisTitle(metric: 'units' | 'revenue'): string {
+  return metric === 'revenue' ? 'Est. revenue per day (USD)' : 'Units sold per day';
 }

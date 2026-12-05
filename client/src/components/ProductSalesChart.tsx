@@ -3,7 +3,7 @@ import { NA } from '@/components/NA';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useEffect, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { fetchTrends, TREND_RANGES, trendReason, formatGrowth, type ProductTrend, type TrendRange } from '@/lib/trends';
+import { fetchTrends, TREND_RANGES, trendReason, emptyChartText, axisTitle, formatGrowth, type ProductTrend, type TrendRange } from '@/lib/trends';
 import { InfoTip } from '@/components/InfoTip';
 
 const fmtMoney = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(1).replace(/\.0$/, '')}K` : `$${Math.round(n)}`);
@@ -102,8 +102,7 @@ export function ProductSalesChart({ productId, isPaid, onUpgrade }: {
           <p className="py-8 text-center text-xs text-muted-foreground">Could not load the sales history. Try reloading.</p>
         ) : !trend || data.length < 2 ? (
           <p className="py-8 text-center text-xs text-muted-foreground" data-testid="chart-empty">
-            {trend ? trendReason(trend, range) : 'No sales history for this product.'}
-            {trend && trend.status !== 'no-history' && ` We hold ${trend.historyDays} days of history.`}
+            {emptyChartText(trend, range)}
           </p>
         ) : (
           <>
@@ -118,12 +117,15 @@ export function ProductSalesChart({ productId, isPaid, onUpgrade }: {
                 Only {trend.historyDays} days of history, so a {range}-day growth comparison is not available.
               </p>
             )}
+            <p className="mb-1 text-[11px] text-muted-foreground" data-testid="chart-axis-title">
+              {axisTitle(showing)}, {data.length} {data.length === 1 ? 'bar' : 'bars'} over the last {range} days (one per snapshot interval)
+            </p>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+                <BarChart data={data} margin={{ top: 4, right: 4, left: 8, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="hsl(var(--border))" />
                   <XAxis dataKey="d" tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis width={44} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} tickLine={false} axisLine={false}
+                  <YAxis width={44} label={{ value: showing === 'revenue' ? 'USD / day' : 'units / day', angle: -90, position: 'insideLeft', offset: 14, style: { fontSize: 10, fill: 'hsl(var(--muted-foreground))', textAnchor: 'middle' } }} tick={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }} tickLine={false} axisLine={false}
                     tickFormatter={(v: number) => (showing === 'revenue' ? fmtMoney(v) : String(Math.round(v)))} />
                   <Tooltip
                     cursor={{ fill: 'hsl(var(--secondary))' }}

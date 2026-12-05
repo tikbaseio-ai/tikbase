@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'wouter';
 import { motion } from 'framer-motion';
 import { Check, ChevronDown, ShoppingBag, Play, Users, BarChart3, Smartphone } from 'lucide-react';
@@ -89,7 +90,14 @@ const FAQ = [
   },
 ];
 
-export default function LandingPage() {
+export default function LandingPage({ scrollToId }: { scrollToId?: string } = {}) {
+  // /pricing reuses this page and lands on its pricing section, so there is one
+  // copy of the plans and prices, not two.
+  useEffect(() => {
+    if (!scrollToId) return;
+    const t = window.setTimeout(() => scrollTo(scrollToId), 50);
+    return () => window.clearTimeout(t);
+  }, [scrollToId]);
   return (
     <div className="min-h-[100dvh] bg-background text-foreground selection:bg-primary selection:text-primary-foreground">
       {/* Nav */}

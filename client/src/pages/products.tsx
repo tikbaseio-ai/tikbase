@@ -122,6 +122,8 @@ const formatRevenue = formatMoney;
 
 // Windows that are always columns, whatever the ranking window is.
 const BASE_WINDOWS = [7, 30];
+// Presets are served from the 30 day ranking (api/_lib/product-views.ts PRESET_WINDOW).
+const PRESET_DAYS = 30;
 
 /**
  * One window's GMV cell.
@@ -145,7 +147,7 @@ function GmvCell({ w }: { w: WindowRevenue | null | undefined }) {
   }
   if (!w || !(w.revenue > 0)) {
     return (
-      <NA reason="Not ranked in this window, so there is no figure. That is not the same as zero sales." />
+      <NA reason="Not in the modelled top 400 for this window, so there is no figure. That is not the same as zero sales." />
     );
   }
   return (
@@ -572,6 +574,7 @@ export default function ProductsPage() {
                     trendRange={effectiveRange}
                     onLockedGrowth={() => showPaywall('trends')}
                     priority={idx < 4}
+                    days={preset ? PRESET_DAYS : timeframe.days}
                   />
                 </motion.div>
               );
@@ -596,7 +599,7 @@ export default function ProductsPage() {
                     tip={<>Revenue from units sold in the last 7 days. The dot is confidence:
                       <span className="text-primary-bright"> violet</span> = measured from a real
                       sales snapshot, <span className="text-warning">amber</span> = modeled from views.
-                      N/A means the product is not ranked in that window, which is not the same as
+                      N/A means the product is outside the modelled top 400 for that window, which is not the same as
                       zero sales.</>}
                   />
                   <SortHeader

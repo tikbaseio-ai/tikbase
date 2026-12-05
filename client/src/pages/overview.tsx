@@ -25,6 +25,8 @@ interface EnrichedProduct extends Product {
   opportunity?: boolean;
 }
 
+const OVERVIEW_ROWS = 5;
+
 async function fetchTop5Products(niche: string, days: number): Promise<EnrichedProduct[]> {
   const params = new URLSearchParams({
     niche, days: String(days), page: '1', limit: '5', sort: 'estRevenue', dir: 'desc',
@@ -32,7 +34,9 @@ async function fetchTop5Products(niche: string, days: number): Promise<EnrichedP
   const res = await fetch(`/api/top-products?${params}`, { headers: await authHeader() });
   if (!res.ok) throw new Error('Failed to fetch products');
   const data = await res.json();
-  return data.products || [];
+  // Free callers are served 10 rows whatever limit is asked; the section is
+  // titled Top 5, so show 5.
+  return (data.products || []).slice(0, OVERVIEW_ROWS);
 }
 
 function SectionHead({ icon, title, to, testId }: { icon: React.ReactNode; title: string; to: string; testId: string }) {
@@ -72,7 +76,7 @@ export default function OverviewPage() {
     setLoading(true);
     Promise.all([
       fetchTop5Products('all', timeframe.days).then(p => ({ ok: true, rows: p })).catch(() => ({ ok: false, rows: [] as EnrichedProduct[] })),
-      fetchTopVideos('all', timeframe.days, 1, 5).then(r => ({ ok: true, rows: r.videos })).catch(() => ({ ok: false, rows: [] as VideoWithProduct[] })),
+      fetchTopVideos('all', timeframe.days, 1, OVERVIEW_ROWS).then(r => ({ ok: true, rows: r.videos.slice(0, OVERVIEW_ROWS) })).catch(() => ({ ok: false, rows: [] as VideoWithProduct[] })),
     ]).then(([p, v]) => {
       if (!cancelled) {
         setProducts(p.rows); setProductsFailed(!p.ok);
@@ -91,7 +95,7 @@ export default function OverviewPage() {
     <div className="px-5 pb-10 pt-5 md:px-8 md:pt-8 max-w-[1500px] mx-auto" data-testid="overview-page">
       <PageHeader
         title="Overview"
-        subtitle={<>Your top performers at a glance: the 5 highest-revenue products and the 5 most-viewed videos ({timeframe.label.toLowerCase()}).</>}
+        subtitle={<>Your top performers at a glance, for the last {timeframe.label.toLowerCase()}: the 5 highest-revenue products and the 5 videos gaining the most views per day.</>}
       />
 
       <div className="space-y-12">
@@ -118,6 +122,7 @@ export default function OverviewPage() {
                     trendRange={30}
                     onLockedGrowth={() => showPaywall('trends')}
                     priority={idx < 3}
+                    days={timeframe.days}
                   />
                 </Reveal>
               ))}
@@ -126,7 +131,7 @@ export default function OverviewPage() {
         </section>
 
         <section>
-          <SectionHead icon={<Play size={16} />} title="Top 5 videos" to="/dashboard" testId="overview-view-all-videos" />
+          <SectionHead icon={<Play size={16} />} title="Top 5 videos by views per day" to="/dashboard/videos" testId="overview-view-all-videos" />
           {loading ? (
             <div className={RAIL} role="status" aria-label="Loading videos">
               {Array.from({ length: 5 }, (_, i) => <div key={i} className="w-[44vw] max-w-[220px] md:w-auto md:max-w-none"><VideoCardSkeleton /></div>)}

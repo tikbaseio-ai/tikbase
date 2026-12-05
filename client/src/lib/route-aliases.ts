@@ -3,7 +3,7 @@
 // a missing page from a members-only one.
 export const APP_ALIASES: Record<string, string> = {
   '/overview': '/dashboard/overview',
-  '/videos': '/dashboard',
+  '/videos': '/dashboard/videos',
   '/products': '/dashboard/products',
   '/creators': '/dashboard/creators',
   '/saved': '/dashboard/saved',

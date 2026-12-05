@@ -29,6 +29,7 @@ import {
   Video, Users, Eye, Percent, BadgeDollarSign, ShoppingBag,
 } from 'lucide-react';
 import { decodeRouteParam } from '@/lib/route-param';
+import { dedupeCreators } from '@/lib/dedupe-creators';
 import { LastMeasuredChip } from '@/components/LastMeasuredChip';
 
 interface WindowStats {
@@ -308,7 +309,7 @@ export default function ProductDetailPage() {
           </div>
 
           {/* Key stats */}
-          <SectionTitle meta="computed from this product's videos">Last 30 days</SectionTitle>
+          <SectionTitle meta="videos, creators and views count only videos posted in the last 30 days; all-time totals are under Top videos">Last 30 days</SectionTitle>
           <div className="mb-12 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-5 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
             <StatTile label="Est. GMV" icon={<BadgeDollarSign size={13} />}
               hint={
@@ -340,9 +341,9 @@ export default function ProductDetailPage() {
                 <NA reason="This product is not ranked in the last 30 days, so there is no figure." />
               )}
             </StatTile>
-            <StatTile label="Videos" icon={<Video size={13} />}>{(w30?.videos ?? 0).toLocaleString()}</StatTile>
-            <StatTile label="Creators" icon={<Users size={13} />}>{(w30?.creators ?? 0).toLocaleString()}</StatTile>
-            <StatTile label="Views" icon={<Eye size={13} />}>{formatViews(w30?.views ?? 0)}</StatTile>
+            <StatTile label="Videos, 30d" icon={<Video size={13} />}>{(w30?.videos ?? 0).toLocaleString()}</StatTile>
+            <StatTile label="Creators, 30d" icon={<Users size={13} />}>{(w30?.creators ?? 0).toLocaleString()}</StatTile>
+            <StatTile label="Views, 30d" icon={<Eye size={13} />}>{formatViews(w30?.views ?? 0)}</StatTile>
             <StatTile label="Affiliate" icon={<Percent size={13} />}
               hint={
                 <InfoTip size={11}>
@@ -384,7 +385,8 @@ export default function ProductDetailPage() {
                   </StatTile>
                 )}
                 {data.kalodata.growth && (
-                  <StatTile label="Revenue growth, 30d" icon={<Flame size={13} />}>
+                  <StatTile label="Revenue growth, 30d" icon={<Flame size={13} />}
+                    hint={<InfoTip size={11}>Taken from the source tagged below, not from our own snapshots. The sales trend chart is ours and needs enough daily snapshots in two consecutive periods, so the two can differ or one can be absent.</InfoTip>}>
                     {data.kalodata.growth.value >= 0 && !data.kalodata.growth.text?.startsWith('>') ? '+' : ''}
                     {formatKalodataPercent(data.kalodata.growth)}
                     <div className="mt-2 font-sans">
@@ -405,14 +407,14 @@ export default function ProductDetailPage() {
               hidden rather than claiming nobody is. */}
           {data.creators && (
             <div className="mb-12" data-testid="product-creators">
-              <SectionTitle meta={`${data.creators.length.toLocaleString()} of ${data.creatorsTotal.toLocaleString()} shown, by views driven`}>Top creators</SectionTitle>
+              <SectionTitle meta={`${data.creators.length.toLocaleString()} of ${data.creatorsTotal.toLocaleString()} shown, all-time, by views driven`}>Top creators</SectionTitle>
               {data.creators.length === 0 ? (
                 <div className="surface px-4 py-8 text-center text-sm text-muted-foreground">
                   No creators with an identified profile have posted about this product yet.
                 </div>
               ) : (
                 <div className="surface divide-y divide-border overflow-hidden">
-                  {data.creators.map(c => (
+                  {dedupeCreators(data.creators).map(c => (
                     <Link
                       key={c.creator_key}
                       href={creatorProfilePath(c.creator_key)}
@@ -449,7 +451,7 @@ export default function ProductDetailPage() {
           )}
 
           {/* THE POINT OF THE PAGE: the videos already working for this product. */}
-          <SectionTitle meta={`${data.videosTotal.toLocaleString()} total \u00b7 ${data.totals.creators.toLocaleString()} creators \u00b7 ${formatViews(data.totals.views)} views`}>
+          <SectionTitle meta={`all-time: ${data.videosTotal.toLocaleString()} videos \u00b7 ${data.totals.creators.toLocaleString()} creators \u00b7 ${formatViews(data.totals.views)} views`}>
             Top videos
           </SectionTitle>
           <p className="-mt-2 mb-5 text-sm text-muted-foreground">

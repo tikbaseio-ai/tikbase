@@ -42,3 +42,26 @@ export function lowerOnDisagreement(a, b) {
   const lo = Math.min(x, y);
   return hi / lo > PRICE_DISAGREEMENT_RATIO ? lo : x;
 }
+
+/**
+ * Nightly price sync: snapshots that carry a usable price (1 to MAX_PRICE) and the
+ * stored price they may overwrite. The snapshot price is TikTok's listed minimum SKU
+ * price; 7 live product pages fetched on 2026-12-04 matched it, while 669 stored
+ * prices sat more than 3x below it (old reads, old shop-search parse). The caller
+ * writes a row only where the stored price is still below price / PRICE_DISAGREEMENT_RATIO
+ * (`.lt("sale_price", r.threshold)`), so a stored price is never lowered here and a
+ * snapshot under $1 (a known glitchy reading) never overwrites anything.
+ */
+export function priceRaises(snapshots) {
+  const out = new Map();
+  for (const s of snapshots) {
+    const n = Number(s.sale_price);
+    if (!Number.isFinite(n) || n < 1 || n > MAX_PRICE) continue;
+    out.set(String(s.product_id), {
+      product_id: String(s.product_id),
+      sale_price: n,
+      threshold: n / PRICE_DISAGREEMENT_RATIO,
+    });
+  }
+  return [...out.values()];
+}

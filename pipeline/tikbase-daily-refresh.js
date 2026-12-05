@@ -36,7 +36,7 @@ import {
   soldCountFills,
   soldCountRaises,
 } from "./product-merge.js";
-import { cleanTitle, cleanPrice } from "./clean-fields.js";
+import { cleanTitle, cleanPrice, priceRaises } from "./clean-fields.js";
 import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import {
@@ -1720,6 +1720,27 @@ async function phase3(limitOverride) {
     });
     stats.phase3_sold_count_raised = raised;
     console.log(`  products.sold_count raised from snapshots: ${raised} of ${raises.length}` + (raiseErrors ? ` (${raiseErrors} update errors)` : ""));
+  }
+
+  // Keep products.sale_price in step too, but only where the stored price is more than 3x
+  // BELOW the snapshot price (669 rows were, Dec 4). Never lowers a price. Database round
+  // trips only, no credits. A failed update is a warning, not a failed night.
+  if (written.length) {
+    const writtenSet3 = new Set(written);
+    const pr = priceRaises(snapshots.filter((sn) => writtenSet3.has(String(sn.product_id))));
+    let priceFixed = 0, priceErrors = 0;
+    await snapshotPool(pr, SNAPSHOT_CONCURRENCY, async (r) => {
+      const { data, error } = await supabase
+        .from("products")
+        .update({ sale_price: r.sale_price })
+        .eq("product_id", r.product_id)
+        .lt("sale_price", r.threshold)
+        .select("product_id");
+      if (error) { priceErrors++; return; }
+      if (data && data.length) priceFixed++;
+    });
+    stats.phase3_price_raised = priceFixed;
+    console.log(`  products.sale_price raised from snapshots (stored under a third): ${priceFixed} of ${pr.length}` + (priceErrors ? ` (${priceErrors} update errors)` : ""));
   }
 
   // Video-found products that now have a real reading get it as their

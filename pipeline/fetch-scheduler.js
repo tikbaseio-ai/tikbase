@@ -333,15 +333,17 @@ export function rankCandidates(scored, tiers = TIERS) {
  * @param {object[]} scored output of scoreAll, each with optional
  *   state { tier, tierSince, belowRuns, lastDemotedAt, checkedOn }
  * @param {string} today
- * @param {{hysteresis?: boolean}} [opts] hysteresis=false when the state
- *   columns are not available: tier follows rank alone.
+ * @param {{hysteresis?: boolean, tiers?: object}} [opts] hysteresis=false when
+ *   the state columns are not available: tier follows rank alone. `tiers`
+ *   overrides the configured sizes (tests).
  * @returns {{ assigned: object[], cutoffs: object, counts: object }} each
  *   assigned product carries `tier` and `next` ({tier, tierSince, belowRuns,
  *   lastDemotedAt, checkedOn}) for persisting, and `stateChanged`.
  */
 export function assignTiers(scored, today, opts = {}) {
   const hysteresis = opts.hysteresis !== false;
-  const { ranked, cutoffs } = rankCandidates(scored);
+  const tiers = opts.tiers || TIERS;
+  const { ranked, cutoffs } = rankCandidates(scored, tiers);
   const counts = { T1: 0, T2: 0, T3: 0, T4: 0 };
 
   for (const c of ranked) {
@@ -631,12 +633,13 @@ export function buildDailyList({
       seen.add(c.id); ids.push(c.id); tierById.set(c.id, effectiveTier(c, shrink)); explored++;
     }
   }
+  const inList = new Set(ids);
   byGroup.PULL = pulled;
   byGroup.EXPLORE = explored;
   return {
     ids, tierById, dueCount, pulled, explored, cut, byGroup,
     catchup: byGroup.CATCHUP,
-    catchupLeft: assigned.filter((c) => isStaleServed(c, today) && !seen.has(c.id)).length,
+    catchupLeft: assigned.filter((c) => isStaleServed(c, today) && !inList.has(c.id)).length,
   };
 }
 

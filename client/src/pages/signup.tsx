@@ -103,7 +103,16 @@ export default function SignupPage() {
           </form>
         </div>
 
-        <p className="text-center mt-6 text-muted-foreground text-sm">
+        {/* Opens in a new tab so a half-filled form survives the read. The
+            hash router serves /terms and /privacy at #/terms and #/privacy. */}
+        <p className="text-center mt-5 text-muted-foreground text-xs leading-relaxed" data-testid="signup-legal">
+          By creating an account, or continuing with Google, you agree to the{' '}
+          <a href="#/terms" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-11 px-0.5 text-foreground underline underline-offset-2">Terms</a>
+          {' '}and the{' '}
+          <a href="#/privacy" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-11 px-0.5 text-foreground underline underline-offset-2">Privacy Policy</a>.
+        </p>
+
+        <p className="text-center mt-2 text-muted-foreground text-sm">
           Already have an account?{' '}
           <Link href="/login" className="inline-flex items-center min-h-11 px-1 text-primary font-medium no-underline hover:underline">Log in</Link>
         </p>

@@ -105,3 +105,8 @@ export const NEW_RELEASE_SHOPS = 0; // spec: 60. Not approved.
 export const CREATOR_PROFILE_CALLS = 0; // B and C only.
 export const KALODATA_LEADS_MAX = 0; // spec: 30. Fetching ids not in the catalog: not approved.
 export const KALODATA_FORCE_T1 = false; // not approved; Kalodata is a score term only.
+
+// Video view history keeps only videos posted within this many days (0 keeps
+// all). Window views only ever need recent videos, and one night's related-video
+// payloads carry about 47,000 sightings, mostly old videos.
+export const VIDEO_VIEW_SNAPSHOT_MAX_AGE_DAYS = 90;

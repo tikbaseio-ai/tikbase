@@ -18,11 +18,48 @@ import { deriveCreatorKey } from "../shared/creator-key.js";
 import { recordDead404s, clearStrikes, STRIKES_TO_FLAG } from "./price-strikes.js";
 import {
   resolveCallPlan,
+  resolveTieredPlan,
   formatCallPlan,
+  formatTieredPlan,
   budgetShortfall,
   countQueryGroups,
   PHASE4_MAX_LOOKUPS,
 } from "./call-budget.js";
+import {
+  resolveFetchStrategy,
+  PHASE1_QUERY_LIMIT,
+  PHASE2_SNAPSHOT_ALL_HITS,
+  NULL_SOLD_LIMIT,
+  NULL_SOLD_VIEW_WINDOW_DAYS,
+  PHASE4_MAX_LOOKUPS as TIERED_PHASE4_MAX,
+  RETRY_CONCURRENCY,
+  RETRY_DELAY_MS,
+  RETRY_RESERVE,
+  BOOTSTRAP_DAYS,
+  VIDEO_VIEW_SNAPSHOT_MAX_AGE_DAYS,
+} from "./fetch-config.js";
+import {
+  assignTiers,
+  scoreAll,
+  planShrink,
+  buildDailyList,
+  selectRetries,
+  pickQuerySubset,
+  orderNullSold,
+  orderPhase4,
+} from "./fetch-scheduler.js";
+import {
+  caps,
+  probeSchema,
+  loadProducts,
+  attachReadings,
+  loadServed,
+  loadKalodataIds,
+  loadTodaysReadings,
+  persistTierState,
+  loadRecentVideoStats,
+  recordViewSnapshots,
+} from "./fetch-io.js";
 import { assertEnoughCredits } from "./credit-preflight.js";
 import { planVideoWrites, loadExistingVideos, applyVideoUpdates } from "./video-freshness.js";
 import { variationMode, pickVariant, variantQuery, createVariantBreaker } from "./query-variation.js";
@@ -67,6 +104,12 @@ if (!SCRAPECREATORS_API_KEY || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
 }
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
+// FETCH_STRATEGY=legacy goes back to the hot + rotation selection without a
+// revert. Anything else (including unset) is the tiered strategy in
+// pipeline/fetch-scheduler.js.
+const FETCH_STRATEGY = resolveFetchStrategy(process.env.FETCH_STRATEGY);
+const TIERED = FETCH_STRATEGY === "tiered-v1";
 
 const API_BASE = "https://api.scrapecreators.com";
 const RATE_LIMIT_MS = 250; // 250ms between API calls
@@ -178,6 +221,11 @@ const stats = {
   phase1_products: 0,
   phase2_products: 0,
   phase2_birth_snapshots: 0,
+  phase2_search_snapshots: 0,
+  view_snapshots: 0,
+  phase3_retried: 0,
+  phase3_retry_recovered: 0,
+  phase3_catchup: 0,
   phase3_snapshots: 0,
   phase3_failure: null,
   phase3_rotation_advanced: 0,
@@ -253,15 +301,18 @@ async function findNewProductIds(ids) {
 // their first snapshot from the next run's rotation instead, which picks them
 // up immediately: they enter with last_snapshot_date NULL and rotation orders
 // ASC NULLS FIRST.
-async function seedBirthSnapshots(products) {
+async function seedBirthSnapshots(products, { source = null, positiveOnly = false } = {}) {
   const rows = products
-    .filter((p) => p.sold_count != null)
+    .filter((p) => (positiveOnly ? Number(p.sold_count) > 0 : p.sold_count != null))
     .map((p) => ({
       product_id: String(p.product_id),
       sold_count: p.sold_count,
       sale_price: p.sale_price ?? null,
       stock_quantity: p.stock_quantity ?? null,
       snapshot_date: today(),
+      // Only when the column exists (migrations/manual/2026-12-05-...): a row
+      // with an unknown column would fail the whole chunk.
+      ...(source && caps.snapshotSource ? { source } : {}),
     }));
   if (!rows.length) return 0;
 
@@ -727,6 +778,23 @@ const SHOP_SEARCH_TERMS = {
 // Phase 1 — Keyword Video Discovery
 // ---------------------------------------------------------------------------
 
+// Which of the flattened phase 1 queries run today. Legacy: all of them.
+function phase1Limit() {
+  if (!TIERED) return 0;
+  const raw = String(process.env.PHASE1_QUERY_LIMIT ?? "").trim();
+  if (raw === "") return PHASE1_QUERY_LIMIT;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : PHASE1_QUERY_LIMIT;
+}
+function phase1Selection() {
+  return pickQuerySubset(Object.values(KEYWORD_QUERIES).flat(), phase1Limit(), today());
+}
+function phase1CallCount() {
+  const total = countQueryGroups(KEYWORD_QUERIES);
+  const limit = phase1Limit();
+  return limit > 0 ? Math.min(limit, total) : total;
+}
+
 async function phase1() {
   console.log("\n========== PHASE 1: Keyword Video Discovery ==========\n");
 
@@ -742,12 +810,22 @@ async function phase1() {
   let queryIndex = -1;
   console.log(`  Query variation: ${variation}`);
 
+  // Tiered strategy: run a sliding window of PHASE1_QUERY_LIMIT of the queries
+  // each night (every query still runs on about 70% of nights). The variant is
+  // chosen from the query's position in the full list, so skipping a query does
+  // not shift the variant of the others.
+  const phase1Subset = phase1Selection();
+  if (phase1Subset.size < countQueryGroups(KEYWORD_QUERIES)) {
+    console.log(`  Query window: ${phase1Subset.size} of ${countQueryGroups(KEYWORD_QUERIES)} queries today`);
+  }
+
   for (const [nicheSlug, queries] of Object.entries(KEYWORD_QUERIES)) {
     const nicheLabel = NICHE_LABELS[nicheSlug];
     console.log(`  Niche: ${nicheLabel} (${queries.length} queries)`);
 
     for (const query of queries) {
       queryIndex++;
+      if (!phase1Subset.has(queryIndex)) continue;
       const variant = variantBreaker.open
         ? pickVariant("off", today(), queryIndex)
         : pickVariant(variation, today(), queryIndex);
@@ -936,6 +1014,14 @@ async function phase1() {
     );
   }
 
+  // View history for every video this search saw (no extra call). Best effort.
+  if (videosToUpsert.length) {
+    const n = await recordViewSnapshots(supabase, videosToUpsert, today(), {
+      maxAgeDays: VIDEO_VIEW_SNAPSHOT_MAX_AGE_DAYS,
+    });
+    stats.view_snapshots += n;
+  }
+
   console.log(
     `  Phase 1 done: ${stats.phase1_products} products, ${stats.phase1_videos} videos`
   );
@@ -944,6 +1030,23 @@ async function phase1() {
 // ---------------------------------------------------------------------------
 // Phase 2 — Shop Search Enrichment
 // ---------------------------------------------------------------------------
+
+// Move products.last_snapshot_date forward (never back) for ids with a stored
+// reading on `date`. Returns the number of ids sent.
+async function advanceCursor(ids, date) {
+  let sent = 0;
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const { error } = await supabase
+      .from("products")
+      .update({ last_snapshot_date: date })
+      .in("product_id", chunk)
+      .or(`last_snapshot_date.is.null,last_snapshot_date.lt.${date}`);
+    if (error) console.error("  [ERROR] Advancing rotation cursor:", error.message);
+    else sent += chunk.length;
+  }
+  return sent;
+}
 
 async function phase2() {
   console.log("\n========== PHASE 2: Shop Search Enrichment ==========\n");
@@ -1042,7 +1145,28 @@ async function phase2() {
         `skipped for no title or niche: ${plan.skippedNoRequired}`
       );
 
-      if (newIds.size) {
+      if (TIERED && PHASE2_SNAPSHOT_ALL_HITS) {
+        // A search hit carries an exact sold_count, the same counter the detail
+        // call returns (546 same-day pairs: never higher, p90 0.06% apart), and
+        // costs nothing. Store one for EVERY hit, not only new products. The
+        // insert ignores duplicates, so a detail reading later in the same run
+        // replaces it. Only products that are stored (a snapshot for a product
+        // the upsert skipped would fail the chunk).
+        const stored = new Set([...existing.keys(), ...plan.rows.map((r) => String(r.product_id))]);
+        const hits = dedupedProducts.filter((p) => stored.has(String(p.product_id)));
+        stats.phase2_search_snapshots = await seedBirthSnapshots(hits, { source: "search", positiveOnly: true });
+        stats.phase2_birth_snapshots = stats.phase2_search_snapshots;
+        console.log(
+          `  Phase 2 free readings: ${stats.phase2_search_snapshots} stored from ${hits.length} shop-search hits ` +
+          `(${newIds.size} new products); the rest had no sold_count`
+        );
+        // A reading is a reading: keep the stored cursor in step so the
+        // membership monitor and the scheduler see it.
+        await advanceCursor(
+          hits.filter((p) => Number(p.sold_count) > 0).map((p) => String(p.product_id)),
+          today(),
+        );
+      } else if (newIds.size) {
         stats.phase2_birth_snapshots = await seedBirthSnapshots(
           dedupedProducts.filter((p) => newIds.has(p.product_id))
         );
@@ -1133,7 +1257,7 @@ function uploadTimeToISO(v) {
 // video_url/discovery_source/posted_at on existing rows, never deletes.
 // Idempotent across same-day re-runs. Returns aggregate + per-product stats.
 async function upsertRelatedVideos(relatedByProduct) {
-  const s = { products: relatedByProduct.size, candidates: 0, inserted: 0, updated: 0, skipped: 0, constraintSkipped: 0, perProduct: [] };
+  const s = { products: relatedByProduct.size, candidates: 0, inserted: 0, updated: 0, skipped: 0, constraintSkipped: 0, perProduct: [], sightings: [] };
   if (relatedByProduct.size === 0) return s;
 
   // 1. Build candidate rows, deduped per product by video id.
@@ -1161,7 +1285,11 @@ async function upsertRelatedVideos(relatedByProduct) {
       const prev = m.get(videoId); // keep higher-count copy if duplicated in payload
       if (!prev || (cand.view_count || 0) > (prev.view_count || 0)) m.set(videoId, cand);
     }
-    if (m.size) { byProduct.set(String(productId), m); s.candidates += m.size; }
+    if (m.size) {
+      byProduct.set(String(productId), m);
+      s.candidates += m.size;
+      for (const c of m.values()) s.sightings.push({ video_id: c.video_id, view_count: c.view_count, posted_at: c.posted_at });
+    }
   }
   if (byProduct.size === 0) return s;
 
@@ -1409,11 +1537,9 @@ function monitorFailed(why) {
   );
 }
 
-async function phase3(limitOverride) {
-  console.log("\n========== PHASE 3: Snapshot All Products ==========\n");
-
-  const snapshotDate = today();
-
+// The historical selection: HOT by lifetime sold_count, a video-found slice, and
+// ROTATION by oldest cursor. Kept verbatim behind FETCH_STRATEGY=legacy.
+async function selectLegacy(limitOverride) {
   // Budget split. limitOverride (--phase3-only N) and the legacy
   // SNAPSHOT_TRACKED_LIMIT both cap the COMBINED set; the tiers keep their
   // configured ratio so a scoped test run still exercises both paths.
@@ -1550,6 +1676,169 @@ async function phase3(limitOverride) {
     `${overlap} overlap) | concurrency ${SNAPSHOT_CONCURRENCY}`
   );
 
+  return { trackedSet, nullSoldIds, degraded, selectionError: hot.error ? hot.error.message : null };
+}
+
+// ---------------------------------------------------------------------------
+// Tiered selection (FETCH_STRATEGY=tiered-v1). The decisions are in
+// pipeline/fetch-scheduler.js; this function gathers the inputs, persists the
+// tier state, and applies the plan's cap. See the spec's sections 3.2 to 3.9.
+// ---------------------------------------------------------------------------
+
+// Set by applyCallPlan(); the tier call ceiling comes from it.
+let currentPlan = null;
+// Served product ids, kept from selectTiered for phase 4's ordering.
+let servedIdsThisRun = null;
+// Every id this run attempted a detail read for (phase 4 skips these).
+const fetchedToday = new Set();
+
+// Products with no sold_count yet (found through videos), ordered by the summed
+// views of their videos posted in the last 14 days. Slots the null-sold products
+// do not use go to products stuck at sold_count 0, as before (#94).
+async function selectNullSoldTiered(limit) {
+  if (limit <= 0) return { ids: [], error: null };
+  const rows = [];
+  let last = null;
+  for (;;) {
+    let q = supabase
+      .from("products")
+      .select("product_id,last_snapshot_date")
+      .is("sold_count", null)
+      .or("price_unavailable.is.null,price_unavailable.eq.false");
+    if (last) q = q.gt("product_id", last);
+    const { data, error } = await q.order("product_id", { ascending: true }).limit(1000);
+    if (error) return { ids: [], error };
+    if (!data?.length) break;
+    rows.push(...data);
+    last = data[data.length - 1].product_id;
+    if (data.length < 1000) break;
+  }
+  let views = new Map();
+  try {
+    const stats14 = await loadRecentVideoStats(supabase, rows.map((r) => String(r.product_id)), NULL_SOLD_VIEW_WINDOW_DAYS);
+    views = new Map([...stats14].map(([id, v]) => [id, v.views]));
+  } catch (err) {
+    console.error(`  [WARN] recent video views unavailable (${err.message}); no-count products go by oldest cursor`);
+  }
+  const picked = orderNullSold(rows, views, limit);
+  const withViews = picked.filter((r) => (views.get(String(r.product_id)) || 0) > 0).length;
+  console.log(
+    `  No-count products: ${rows.length} candidates, ${picked.length} chosen ` +
+    `(${withViews} with a video posted in the last ${NULL_SOLD_VIEW_WINDOW_DAYS} days, ordered by its views)`
+  );
+  let ids = picked.map((r) => String(r.product_id));
+  const spare = limit - ids.length;
+  if (spare > 0) {
+    const zeroTier = await fetchEligible({
+      column: "last_snapshot_date", ascending: true, nullsFirst: true,
+      limit: spare, label: "stuck at sold_count 0", zeroSold: true,
+    });
+    if (zeroTier.error) console.error("  [WARN] zero-count tier unavailable this run");
+    else {
+      ids = [...ids, ...zeroTier.ids];
+      console.log(`  Zero-count tier: ${zeroTier.ids.length} products (stuck at sold_count 0) given the unused slots`);
+    }
+  }
+  return { ids, error: null, nullIds: new Set(picked.map((r) => String(r.product_id))) };
+}
+
+async function selectTiered(limitOverride) {
+  const date = today();
+  const plan = currentPlan;
+  const cap = limitOverride != null ? Math.min(limitOverride, plan.tierCalls) : plan.tierCalls;
+  const empty = (msg) => ({ trackedSet: [], nullSoldIds: new Set(), degraded: false, selectionError: msg, tierById: new Map() });
+  const t0 = Date.now();
+
+  let products, served, kalo, todays;
+  try {
+    products = await loadProducts(supabase);
+    const rows = await attachReadings(supabase, products, date);
+    served = await loadServed(supabase);
+    kalo = await loadKalodataIds(supabase, date);
+    todays = await loadTodaysReadings(supabase, date);
+    console.log(
+      `  Loaded ${products.size.toLocaleString()} candidates, ${rows.toLocaleString()} recent readings, ` +
+      `${served.size.toLocaleString()} served products, ${kalo.size} Kalodata-listed ids ` +
+      `(${((Date.now() - t0) / 1000).toFixed(1)}s)`
+    );
+  } catch (err) {
+    // No inputs, no list. Do not fall back to guessing: say so and let
+    // snapshotFailure turn the empty set into a red run.
+    console.error(`  [ERROR] Could not build the tier inputs: ${err.message}`);
+    return empty(err.message);
+  }
+
+  servedIdsThisRun = new Set(served.keys());
+  for (const c of products.values()) {
+    c.served = served.get(c.id);
+    c.kalodataListed = kalo.has(c.id);
+  }
+  const scored = scoreAll([...products.values()], date);
+  const { assigned, cutoffs, counts } = assignTiers(scored, date, { hysteresis: caps.tierState });
+  const changed = assigned.filter((c) => c.stateChanged).length;
+  const persisted = await persistTierState(supabase, assigned);
+  const shrink = planShrink(assigned, cap);
+  const list = buildDailyList({
+    assigned, today: date, cap, shrink,
+    readToday: todays.readToday, detailToday: todays.detailToday,
+  });
+
+  const withPair = assigned.filter((c) => c.hasPair).length;
+  console.log(
+    `  Tiers: T1 ${counts.T1}, T2 ${counts.T2}, T3 ${counts.T3}, T4 ${counts.T4} | ` +
+    `${withPair.toLocaleString()} products have a pair | cutoffs (score) T1 ${cutoffs.T1.toFixed(2)}, ` +
+    `T2 ${cutoffs.T2.toFixed(2)}, T3 ${cutoffs.T3.toFixed(2)} | ` +
+    (caps.tierState ? `state written for ${persisted.written}/${changed} changed products` : "tier state NOT persisted (migration not applied)")
+  );
+  if (shrink.steps.length) {
+    console.log(`  Budget shrink (cap ${cap.toLocaleString()}): ${shrink.steps.join("; ")}${shrink.fits ? "" : " - STILL OVER the cap, list is cut in priority order (T1 first)"}`);
+  }
+  console.log(
+    `  Read list: ${list.ids.length.toLocaleString()} (T1 ${list.byGroup.T1}, T2 ${list.byGroup.T2}, ` +
+    `catch-up ${list.byGroup.CATCHUP}, T3 ${list.byGroup.T3}, T4 ${list.byGroup.T4}, ` +
+    `pulled forward ${list.pulled}, explored ${list.explored}) | ${list.cut} due products cut by the cap | ` +
+    `${todays.readToday.size} already read today`
+  );
+  stats.phase3_catchup = list.catchup;
+  if (list.catchup || list.catchupLeft) {
+    console.log(
+      `  Catch-up sweep: ${list.catchup} served products with a stale reading read today (served top 50 first), ` +
+      `${list.catchupLeft} still stale (planned to clear within ${BOOTSTRAP_DAYS} days)`
+    );
+  }
+
+  const nullLimit = limitOverride != null ? Math.floor(cap / 9) : plan.nullSoldCalls;
+  const nullTier = await selectNullSoldTiered(nullLimit);
+  if (nullTier.error) console.error("  [WARN] no-count tier unavailable this run:", nullTier.error.message);
+
+  const seen = new Set();
+  const trackedSet = [];
+  const limitAll = limitOverride ?? Infinity;
+  for (const id of [...list.ids, ...nullTier.ids]) {
+    if (seen.has(id) || trackedSet.length >= limitAll) continue;
+    seen.add(id);
+    trackedSet.push(id);
+  }
+  console.log(`  Tracked set: ${trackedSet.length} products (${list.ids.length} by tier + ${trackedSet.length - list.ids.length} no-count) | concurrency ${SNAPSHOT_CONCURRENCY}`);
+  return {
+    trackedSet,
+    nullSoldIds: new Set(nullTier.ids),
+    degraded: false,
+    selectionError: null,
+    tierById: list.tierById,
+  };
+}
+
+async function phase3(limitOverride) {
+  console.log("\n========== PHASE 3: Snapshot All Products ==========\n");
+
+  const snapshotDate = today();
+  console.log(`  Fetch strategy: ${FETCH_STRATEGY}`);
+
+  const sel = TIERED ? await selectTiered(limitOverride) : await selectLegacy(limitOverride);
+  const { trackedSet, nullSoldIds, degraded } = sel;
+  const tierById = sel.tierById || new Map();
+
   const parseNum = (v) =>
     v != null ? parseFloat(String(v).replace(/[^0-9.]/g, "")) || null : null;
 
@@ -1558,17 +1847,27 @@ async function phase3(limitOverride) {
   const relatedByProduct = new Map(); // productId -> related_videos[] (bonus payload)
   let fetched = 0, p404 = 0, errors = 0, credit402 = 0;
   // answered = HTTP 200 with a JSON body; unusable = answered but carrying no
-  // sold count, price or stock. A run of nothing-but-unusable answers means
-  // the response shape changed, and `aborted` stops paying for more of them.
+  // usable sold count (legacy: no count, price or stock at all). A run of
+  // nothing-but-unusable answers means the response shape changed, and
+  // `aborted` stops paying for more of them.
   let answered = 0, unusable = 0, skippedAfterAbort = 0;
   let aborted = false;
+  // Failures of the main pass, for the one retry pass (tiered strategy only).
+  const failures = [];
+  let retryPass = false;
 
-  await snapshotPool(trackedSet, SNAPSHOT_CONCURRENCY, async (productId) => {
+  const readOne = async (productId) => {
     if (aborted) { skippedAfterAbort++; return; }
+    fetchedToday.add(String(productId));
     const r = await fetchProductDetailRaw(productId);
-    if (r.status === 404) { p404++; deadIds.push(productId); return; }
+    if (r.status === 404) { if (!retryPass) { p404++; deadIds.push(productId); } return; }
     if (r.status === 402) { credit402++; stats.api_failures++; stats.api_402++; return; }
-    if (r.status !== 200 || !r.json) { errors++; stats.api_failures++; return; }
+    if (r.status !== 200 || !r.json) {
+      if (!retryPass) { errors++; stats.api_failures++; failures.push({ id: String(productId), status: r.status }); }
+      return;
+    }
+    // A retry that got an answer undoes the failure the main pass counted.
+    if (retryPass) { errors--; stats.api_failures--; stats.phase3_retry_recovered++; }
 
     // Stash related_videos from the SAME response (zero extra API cost). Fully
     // guarded so nothing here can disrupt snapshot capture below. Written to the
@@ -1590,7 +1889,15 @@ async function phase3(limitOverride) {
     // Total inventory across all SKUs (skus[].stock); null if no SKUs present.
     const stock = read.stock;
 
-    if (soldCount == null && salePrice == null && stock == null) {
+    // Tiered: a reading is a positive count. An answer without one writes no
+    // row (api/top-products.ts reads a null baseline as 0, so a null-count row
+    // would show a product's lifetime sales as one period's) and does not
+    // advance the cursor, so the product is due again instead of waiting out a
+    // cadence. Legacy keeps its looser rule.
+    const unreadable = TIERED
+      ? !(soldCount != null && soldCount > 0)
+      : soldCount == null && salePrice == null && stock == null;
+    if (unreadable) {
       errors++;
       unusable++;
       if (!aborted && shouldAbortSnapshots({ answered, usable: fetched })) {
@@ -1613,26 +1920,66 @@ async function phase3(limitOverride) {
       sale_price: salePrice,
       stock_quantity: stock,
       snapshot_date: snapshotDate,
+      ...(caps.snapshotSource ? { source: "detail" } : {}),
     });
     fetched++;
-  });
+  };
+
+  await snapshotPool(trackedSet, SNAPSHOT_CONCURRENCY, readOne);
+
+  // One retry pass for transient failures (network, 429, 5xx), after a pause.
+  // Not 404 (the strike logic owns that), not 402, not an unreadable answer
+  // (the retry would pay again for the same empty body). Capped at the reserve
+  // the call plan already budgeted, so a bad night cannot double the bill.
+  if (TIERED && !aborted && credit402 === 0) {
+    const retryIds = selectRetries(failures, RETRY_RESERVE);
+    if (retryIds.length) {
+      console.log(`  Retrying ${retryIds.length} transient failures in ${RETRY_DELAY_MS / 1000}s (concurrency ${RETRY_CONCURRENCY})`);
+      await sleep(RETRY_DELAY_MS);
+      retryPass = true;
+      await snapshotPool(retryIds, RETRY_CONCURRENCY, readOne);
+      retryPass = false;
+      stats.phase3_retried = retryIds.length;
+      console.log(`  Retry pass: ${stats.phase3_retry_recovered} of ${retryIds.length} answered`);
+    }
+  }
 
   console.log(`  Fetched fresh: ${fetched} | 404 (marked): ${p404} | transient errors: ${errors} | 402 credit failures: ${credit402}`);
   if (unusable || skippedAfterAbort) {
     console.log(`  Answered but unreadable: ${unusable} | not attempted after early stop: ${skippedAfterAbort}`);
   }
 
+  // On-time rate of the daily and three-day tiers: of the products the list
+  // sent for a read, how many landed one.
+  const landedIds = new Set(snapshots.map((x) => x.product_id));
+  const onTime = {};
+  for (const t of ["T1", "T2"]) {
+    const ids = [...tierById].filter(([, tier]) => tier === t).map(([id]) => id);
+    if (ids.length) onTime[t] = { listed: ids.length, landed: ids.filter((id) => landedIds.has(id)).length };
+  }
+  if (TIERED && Object.keys(onTime).length) {
+    console.log(
+      "  On-time reads: " +
+      Object.entries(onTime).map(([t, v]) => `${t} ${v.landed}/${v.listed} (${((100 * v.landed) / v.listed).toFixed(1)}%)`).join(" | ")
+    );
+  }
+
   // A night that reads no sales is a failed night, and must look like one.
   // A credit wall has its own, more specific message in main().
-  const phase3Failure = credit402 > 0
+  let phase3Failure = credit402 > 0
     ? null
     : snapshotFailure({
-        selectionError: hot.error ? hot.error.message : null,
+        selectionError: sel.selectionError,
         tracked: trackedSet.length,
         usable: fetched,
         notFound: p404,
         aborted,
       });
+  // The head is what the site is judged on: if fewer than half of the daily
+  // tier landed, the run is red even though some other reads worked.
+  if (!phase3Failure && credit402 === 0 && onTime.T1 && onTime.T1.listed >= 20 && onTime.T1.landed < onTime.T1.listed * 0.5) {
+    phase3Failure = `only ${onTime.T1.landed} of ${onTime.T1.listed} products in the daily tier (T1) returned a reading`;
+  }
   if (phase3Failure) {
     stats.phase3_failure = phase3Failure;
     console.error(
@@ -1809,6 +2156,10 @@ async function phase3(limitOverride) {
     const rel = await upsertRelatedVideos(relatedByProduct);
     stats.phase3_related_inserted = rel.inserted;
     stats.phase3_related_updated = rel.updated;
+    // View history for every video these responses carried (no extra call).
+    stats.view_snapshots += await recordViewSnapshots(supabase, rel.sightings, snapshotDate, {
+      maxAgeDays: VIDEO_VIEW_SNAPSHOT_MAX_AGE_DAYS,
+    });
     console.log(
       `  Phase 3 related_videos: ${rel.inserted} inserted, ${rel.updated} updated, ${rel.skipped} unchanged, ` +
       `${rel.constraintSkipped} dup-skipped (from ${rel.products} products, ${rel.candidates} candidate videos)`
@@ -1839,7 +2190,146 @@ async function phase3(limitOverride) {
 // Phase 4 — Fill Missing Prices
 // ---------------------------------------------------------------------------
 
+// What a phase 4 lookup writes back from one product answer. Shared by the
+// legacy and tiered loops. Returns { hasUpdate, saved, revived }.
+async function fillFromRead(p, read) {
+  const price = read.minSkuPrice;
+  const updateFields = { updated_at: new Date().toISOString() };
+  let hasUpdate = false;
+  let wasRevived = false;
+
+  // Reaching here means apiFetch got a 2xx — the listing resolves, so the
+  // product is NOT dead. price_unavailable was a one-way latch: it is set
+  // on a single unconfirmed 404 (phase3, and backfill-prices.js) and
+  // nothing ever cleared it, so one transient 404 removed a product from
+  // ranking and snapshotting permanently.
+  //
+  // Verified 2026-07-27: product 1730154985083670905 was flagged, yet a
+  // live fetch returned 200 with sold_count 137,916 against 134,044 stored
+  // — 3,872 units sold while it was excluded as "dead".
+  //
+  // Phase 4 is the right place for this: its query filters on
+  // sale_price/sold_count only, so it still fetches flagged products every
+  // run. Phase 3 cannot host the clear — its tracked set excludes
+  // price_unavailable rows by construction, so flagged products are never
+  // fetched there and the latch could never open.
+  if (p.price_unavailable === true) {
+    updateFields.price_unavailable = false;
+    hasUpdate = true;
+    wasRevived = true;
+  }
+
+  // Fill price if available
+  if (price != null && cleanPrice(parseFloat(price)) != null) {
+    updateFields.sale_price = parseFloat(price);
+    hasUpdate = true;
+  }
+  if (read.originalPrice != null) { updateFields.original_price = read.originalPrice; hasUpdate = true; }
+  // Fill sold_count if available
+  if (read.soldCount != null && read.soldCount > 0) {
+    updateFields.sold_count = read.soldCount;
+    hasUpdate = true;
+  }
+  // Fill other fields
+  if (read.title) { updateFields.title = cleanTitle(read.title); hasUpdate = true; }
+  if (read.imageUrl) { updateFields.image_url = read.imageUrl; hasUpdate = true; }
+  if (read.sellerName) { updateFields.seller_name = read.sellerName; hasUpdate = true; }
+  if (read.sellerId) { updateFields.seller_id = String(read.sellerId); hasUpdate = true; }
+
+  if (hasUpdate) {
+    const { error: updateErr } = await supabase
+      .from("products")
+      .update(updateFields)
+      .eq("product_id", p.product_id);
+    return { hasUpdate: true, saved: !updateErr, revived: wasRevived };
+  }
+  return { hasUpdate: false, saved: false, revived: wasRevived };
+}
+
+// Phase 4 under the tiered strategy: the same lookups and the same write-back
+// (fillFromRead), a smaller and better-ordered batch. Served products first,
+// then the fewest recorded 404 strikes, then the longest untouched (the old
+// query had no ORDER BY, so a different arbitrary 200 came back each night).
+// Ids already read for a snapshot in this run, or with a detail snapshot today
+// (a re-run after a crash), are skipped: one fetch per id per run. Strikes are
+// the persisted products.price_404_strikes, because the JSON tracker the legacy
+// loop uses is born empty on every CI checkout.
+async function phase4Tiered() {
+  console.log("\n========== PHASE 4: Fill Missing Prices ==========\n");
+  const MAX_LOOKUPS = currentPlan?.phase4Calls ?? TIERED_PHASE4_MAX;
+
+  const rows = [];
+  let last = null;
+  for (;;) {
+    let q = supabase
+      .from("products")
+      .select("product_id,sale_price,sold_count,price_unavailable,price_404_strikes,updated_at")
+      .or("sale_price.is.null,sale_price.eq.0,sold_count.is.null,sold_count.eq.0");
+    if (last) q = q.gt("product_id", last);
+    const { data, error } = await q.order("product_id", { ascending: true }).limit(1000);
+    if (error) {
+      console.error("  [ERROR] Fetching products needing enrichment:", error.message);
+      return;
+    }
+    if (!data?.length) break;
+    rows.push(...data);
+    last = data[data.length - 1].product_id;
+    if (data.length < 1000) break;
+  }
+
+  let servedIds = servedIdsThisRun;
+  if (!servedIds) {
+    try { servedIds = new Set((await loadServed(supabase)).keys()); }
+    catch { servedIds = new Set(); }
+  }
+  const skipIds = new Set(fetchedToday);
+  try {
+    const todays = await loadTodaysReadings(supabase, today());
+    for (const id of todays.detailToday) skipIds.add(id);
+  } catch (err) {
+    console.error(`  [WARN] could not list today's detail readings (${err.message}); skipping only this run's reads`);
+  }
+  const products = orderPhase4(rows, { servedIds, skipIds, max: MAX_LOOKUPS });
+  console.log(
+    `  Found ${rows.length} products needing price/sold data; ${products.length} chosen ` +
+    `(max ${MAX_LOOKUPS}; ${products.filter((p) => servedIds.has(String(p.product_id))).length} served, ` +
+    `${rows.length - products.length} left for later or already read today)`
+  );
+
+  let filled = 0, revived = 0, credit402 = 0;
+  const deadIds = [];
+  for (const p of products) {
+    const r = await fetchProductDetailRaw(p.product_id);
+    await sleep(RATE_LIMIT_MS);
+    if (r.status === 404) { deadIds.push(String(p.product_id)); continue; }
+    if (r.status === 402) {
+      // Out of credits: not this product's fault, and every later call fails the same way.
+      credit402++; stats.api_failures++; stats.api_402++;
+      break;
+    }
+    if (r.status !== 200 || !r.json) { stats.api_failures++; continue; }
+    stats.api_calls++;
+    const res = await fillFromRead(p, readProductResponse(r.json));
+    if (res.revived) revived++;
+    if (res.saved) filled++;
+  }
+
+  if (deadIds.length) {
+    const dead = await recordDead404s(supabase, deadIds);
+    if (dead.error) console.error("  [ERROR] mark unavailable:", dead.error);
+    console.log(`  Phase 4 404s: ${dead.flagged} flagged unavailable, ${dead.firstStrike} on a first strike`);
+  }
+  stats.phase4_prices_filled = filled;
+  stats.phase4_revived = revived;
+  if (revived) {
+    console.log(`  Phase 4 revived ${revived} products: fetch returned 200, so a stale price_unavailable latch was cleared`);
+  }
+  console.log(`  Phase 4 done: ${filled} prices filled`);
+}
+
 async function phase4() {
+  if (TIERED) return phase4Tiered();
+
   console.log("\n========== PHASE 4: Fill Missing Prices ==========\n");
 
   // Load fail tracker
@@ -1887,55 +2377,10 @@ async function phase4() {
       // Read through product-response.js: these fields moved under
       // product_info in 2026, and a top-level read finds none of them.
       const read = readProductResponse(data);
-      const price = read.minSkuPrice;
-      const updateFields = { updated_at: new Date().toISOString() };
-      let hasUpdate = false;
-
-      // Reaching here means apiFetch got a 2xx — the listing resolves, so the
-      // product is NOT dead. price_unavailable was a one-way latch: it is set
-      // on a single unconfirmed 404 (phase3, and backfill-prices.js) and
-      // nothing ever cleared it, so one transient 404 removed a product from
-      // ranking and snapshotting permanently.
-      //
-      // Verified 2026-07-27: product 1730154985083670905 was flagged, yet a
-      // live fetch returned 200 with sold_count 137,916 against 134,044 stored
-      // — 3,872 units sold while it was excluded as "dead".
-      //
-      // Phase 4 is the right place for this: its query filters on
-      // sale_price/sold_count only, so it still fetches flagged products every
-      // run. Phase 3 cannot host the clear — its tracked set excludes
-      // price_unavailable rows by construction, so flagged products are never
-      // fetched there and the latch could never open.
-      if (p.price_unavailable === true) {
-        updateFields.price_unavailable = false;
-        hasUpdate = true;
-        revived++;
-      }
-
-      // Fill price if available
-      if (price != null && cleanPrice(parseFloat(price)) != null) {
-        updateFields.sale_price = parseFloat(price);
-        hasUpdate = true;
-      }
-      if (read.originalPrice != null) { updateFields.original_price = read.originalPrice; hasUpdate = true; }
-      // Fill sold_count if available
-      if (read.soldCount != null && read.soldCount > 0) {
-        updateFields.sold_count = read.soldCount;
-        hasUpdate = true;
-      }
-      // Fill other fields
-      if (read.title) { updateFields.title = cleanTitle(read.title); hasUpdate = true; }
-      if (read.imageUrl) { updateFields.image_url = read.imageUrl; hasUpdate = true; }
-      if (read.sellerName) { updateFields.seller_name = read.sellerName; hasUpdate = true; }
-      if (read.sellerId) { updateFields.seller_id = String(read.sellerId); hasUpdate = true; }
-
-      if (hasUpdate) {
-        const { error: updateErr } = await supabase
-          .from("products")
-          .update(updateFields)
-          .eq("product_id", p.product_id);
-
-        if (!updateErr) {
+      const res = await fillFromRead(p, read);
+      if (res.revived) revived++;
+      if (res.hasUpdate) {
+        if (res.saved) {
           filled++;
           delete failTracker[p.product_id];
         }
@@ -2025,6 +2470,21 @@ async function phase5() {
 // are what the preflight holds the balance against, so they have to be the
 // lists the phases actually walk.
 function applyCallPlan() {
+  if (TIERED) {
+    const plan = resolveTieredPlan({
+      phase1Calls: phase1CallCount(),
+      phase2Calls: countQueryGroups(SHOP_SEARCH_TERMS),
+      trackedRaw: process.env.SNAPSHOT_TRACKED_LIMIT,
+      budgetRaw: process.env.DAILY_CALL_BUDGET,
+      nullSoldRaw: process.env.SNAPSHOT_NULL_SOLD_LIMIT,
+      // Same rule as legacy: the workflow sets DISCOVER_LIMIT so the check
+      // covers the discover-videos process that runs next.
+      discoverLimitRaw: process.env.DISCOVER_LIMIT,
+    });
+    currentPlan = plan;
+    console.log("\n" + formatTieredPlan(plan));
+    return plan;
+  }
   const plan = resolveCallPlan({
     phase1Calls: countQueryGroups(KEYWORD_QUERIES),
     phase2Calls: countQueryGroups(SHOP_SEARCH_TERMS),
@@ -2040,6 +2500,7 @@ function applyCallPlan() {
   SNAPSHOT_HOT_LIMIT = plan.hot;
   SNAPSHOT_ROTATION_LIMIT = plan.rotation;
   SNAPSHOT_TRACKED_LIMIT = plan.tracked;
+  currentPlan = plan;
   console.log("\n" + formatCallPlan(plan));
   return plan;
 }
@@ -2089,6 +2550,9 @@ async function main() {
     return;
   }
 
+  // Which parts of the 2026-12-05 migration exist (the run works without them).
+  await probeSchema(supabase);
+
   await phase1();
   await phase2();
   await phase3();
@@ -2106,7 +2570,11 @@ async function main() {
   console.log(`  Phase 1 — Products from videos: ${stats.phase1_products}`);
   console.log(`  Phase 2 — Products from shop:   ${stats.phase2_products}`);
   console.log(`  Phase 2 — Birth snapshots:      ${stats.phase2_birth_snapshots}`);
+  console.log(`  Phase 2 — Free search readings: ${stats.phase2_search_snapshots}`);
   console.log(`  Phase 3 — Snapshots created:    ${stats.phase3_snapshots}`);
+  console.log(`  Phase 3 — Catch-up reads:       ${stats.phase3_catchup}`);
+  console.log(`  Phase 3 — Retried / recovered:  ${stats.phase3_retried} / ${stats.phase3_retry_recovered}`);
+  console.log(`  Video view snapshots written:   ${stats.view_snapshots}`);
   console.log(`  Phase 3 — Rotation advanced:    ${stats.phase3_rotation_advanced}`);
   console.log(
     `  Phase 3 — Member max age:       ` +
@@ -2214,6 +2682,7 @@ if (process.argv.includes("--phase3-only")) {
       console.log("Preflight only — no data calls were made.");
       return;
     }
+    await probeSchema(supabase);
     await phase3(n);
     // process.exit(0) would override the process.exitCode = 1 that phase3 sets
     // when it reads no sales, so the scoped test run would report success on

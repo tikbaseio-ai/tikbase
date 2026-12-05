@@ -1,5 +1,10 @@
 name: Daily TikBase Refresh
 
+# A manual run with daily_call_budget set shows up as "capped test" in the run
+# list, and the scheduled-run guard below ignores those. A small test run must
+# not make the next full-budget cron skip.
+run-name: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.daily_call_budget != '') && format('Daily TikBase Refresh (capped test, budget {0})', github.event.inputs.daily_call_budget) || 'Daily TikBase Refresh' }}
+
 on:
   schedule:
     - cron: "0 6 * * *" # 6:00 AM UTC daily (unchanged)
@@ -13,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       daily_call_budget:
-        description: "Cap this run's ScrapeCreators calls. Snapshots shrink to fit. Blank keeps 1,500 hot + 4,500 rotation."
+        description: "Cap this run's ScrapeCreators calls. Tier reads shrink to fit (T1 is never cut). Blank keeps the plan (about 6,700; legacy: 1,500 hot + 4,500 rotation)."
         required: false
         default: ""
       snapshot_hot_limit:
@@ -28,6 +33,14 @@ on:
         description: "Products to run video discovery for. The refresh step counts this toward the credit preflight."
         required: false
         default: "150"
+      phase1_query_limit:
+        description: "Keyword searches in phase 1 (blank keeps 150 of 215). Use it to shrink a capped test run."
+        required: false
+        default: ""
+      fetch_strategy:
+        description: "tiered-v1 (default) or legacy (the old hot + rotation selection)."
+        required: false
+        default: ""
 
 # One refresh at a time. A second run waits instead of running in parallel, and
 # the guard step then ends it if the first one finished or is still going.
@@ -71,6 +84,18 @@ jobs:
       SNAPSHOT_HOT_LIMIT: ${{ github.event.inputs.snapshot_hot_limit || vars.SNAPSHOT_HOT_LIMIT || '' }}
       SNAPSHOT_ROTATION_LIMIT: ${{ github.event.inputs.snapshot_rotation_limit || vars.SNAPSHOT_ROTATION_LIMIT || '' }}
       DISCOVER_LIMIT: ${{ github.event.inputs.discover_limit || vars.DISCOVER_LIMIT || '150' }}
+      # 'tiered-v1' (default) is the velocity-ranked, fixed-cadence selection in
+      # pipeline/fetch-scheduler.js. Set the repository variable FETCH_STRATEGY
+      # to 'legacy' to go back to hot + rotation without a revert. Read by both
+      # the refresh and the discover steps.
+      FETCH_STRATEGY: ${{ github.event.inputs.fetch_strategy || vars.FETCH_STRATEGY || 'tiered-v1' }}
+      # Dated keyword rotation: the same number of phase 1 searches, but each
+      # query runs under a different sort and date window from night to night
+      # (pipeline/query-variation.js). Under tiered-v1 a sliding window of
+      # PHASE1_QUERY_LIMIT (default 150 of 215) queries runs each night; set the
+      # variable to 0 to run all of them.
+      PHASE1_QUERY_VARIATION: ${{ vars.PHASE1_QUERY_VARIATION || 'rotate' }}
+      PHASE1_QUERY_LIMIT: ${{ github.event.inputs.phase1_query_limit || vars.PHASE1_QUERY_LIMIT || '' }}
 
     steps:
       # Scheduled runs only. A manual dispatch always runs. Skips when another
@@ -86,7 +111,7 @@ jobs:
           since=$(date -u -d '18 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           n=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/daily-refresh.yml/runs" \
                 -f per_page=50 -f "created=>=${since}" \
-                --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
+                --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select((.display_title // .name // \"\") | contains(\"capped test\") | not) | select(.status != \"completed\" or .conclusion == \"success\")] | length")
           echo "other refresh runs in the last 18h that succeeded or are still going: ${n}"
           if [ "${n}" -gt 0 ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"

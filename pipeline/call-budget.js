@@ -14,6 +14,14 @@
  * ratio — so a budget has to lower the cap itself or it would not bind.
  */
 
+import {
+  TIER_CALL_CAP,
+  NULL_SOLD_LIMIT,
+  PHASE4_MAX_LOOKUPS as TIERED_PHASE4,
+  RETRY_RESERVE,
+  TIERS,
+} from "./fetch-config.js";
+
 export const DEFAULT_SNAPSHOT_HOT = 1500;
 export const DEFAULT_SNAPSHOT_ROTATION = 4500;
 // Phase 4's own ceiling. One product detail call each, and the phase stops
@@ -164,6 +172,97 @@ export function formatCallPlan(plan) {
         `A 7-day delta needs each product re-snapshotted about every 10.5 days. ` +
         `A shorter rotation lengthens that cycle, so more products will show a modelled figure. ` +
         `The end-of-run membership monitor counts anyone past 9 days.`,
+    );
+  }
+  return lines.join("\n");
+}
+
+/**
+ * The plan under FETCH_STRATEGY=tiered-v1. Same job as resolveCallPlan, with
+ * the shape the tiers have: phase 1 + phase 2 + tier calls + null-sold tier +
+ * price lookups + video recency + the retry reserve.
+ *
+ * `tierCalls` is the ceiling on the scheduler's list (cap minus nothing: the
+ * retry reserve is its own line, so the list is never cut to make room for
+ * it). DAILY_CALL_BUDGET shrinks only that ceiling; the other lines are fixed
+ * and small. The scheduler then fits its cadences into the ceiling in the
+ * spec's order (planShrink in fetch-scheduler.js), and T1 is never cut: if the
+ * room is below T1's size the plan says so (`t1Short`) and the caller stops.
+ *
+ * Returned fields keep the names the legacy plan uses (snapshotCalls, total,
+ * overhead, budget, scaled, phase1Calls, phase2Calls, phase4Calls,
+ * discoverCalls) so budgetShortfall and the preflight work on either.
+ */
+export function resolveTieredPlan(opts) {
+  const phase1Calls = opts.phase1Calls;
+  const phase2Calls = opts.phase2Calls;
+  const phase4Calls = opts.phase4Calls ?? TIERED_PHASE4;
+  const nullSoldCalls = positiveInt(opts.nullSoldRaw) ?? opts.nullSoldCalls ?? NULL_SOLD_LIMIT;
+  const retryReserve = opts.retryReserve ?? RETRY_RESERVE;
+  const queriesPerProduct = opts.queriesPerProduct ?? DISCOVER_QUERIES_PER_PRODUCT;
+  const discoverProducts = positiveInt(opts.discoverLimitRaw) ?? 0;
+  const discoverCalls = discoverProducts * queriesPerProduct;
+  const defaultCap = opts.tierCallCap ?? TIER_CALL_CAP;
+  const pinned = positiveInt(opts.trackedRaw);
+
+  const overhead = phase1Calls + phase2Calls + phase4Calls + nullSoldCalls + discoverCalls + retryReserve;
+  const budget = parseBudget(opts.budgetRaw);
+  let tierCalls = pinned ?? defaultCap;
+  let scaled = false;
+  if (budget !== null) {
+    const room = Math.max(0, budget - overhead);
+    if (tierCalls > room) {
+      tierCalls = room;
+      scaled = true;
+    }
+  }
+  const t1Short = tierCalls < TIERS.T1.size;
+  return {
+    strategy: "tiered-v1",
+    phase1Calls,
+    phase2Calls,
+    phase4Calls,
+    nullSoldCalls,
+    discoverProducts,
+    discoverCalls,
+    retryReserve,
+    hot: 0,
+    rotation: 0,
+    tracked: 0,
+    overhead,
+    tierCalls,
+    snapshotCalls: tierCalls,
+    total: overhead + tierCalls,
+    budget,
+    scaled,
+    t1Short,
+  };
+}
+
+export function formatTieredPlan(plan) {
+  const n = (v) => v.toLocaleString("en-US");
+  const lines = [
+    `Call plan (tiered-v1): phase 1 ${n(plan.phase1Calls)}` +
+      ` + phase 2 ${n(plan.phase2Calls)}` +
+      ` + tier reads up to ${n(plan.tierCalls)}` +
+      ` + no-count products up to ${n(plan.nullSoldCalls)}` +
+      ` + price lookups up to ${n(plan.phase4Calls)}` +
+      ` + video recency up to ${n(plan.discoverCalls)}` +
+      ` + retry reserve ${n(plan.retryReserve)}` +
+      ` = ${n(plan.total)} credits.`,
+  ];
+  if (plan.budget !== null) {
+    lines.push(
+      `DAILY_CALL_BUDGET=${n(plan.budget)}` +
+        (plan.scaled
+          ? ` - tier reads cut to ${n(plan.tierCalls)}; the scheduler stretches T4, then trims T3 and T2 to fit, and never T1.`
+          : ` - within the plan, nothing scaled.`),
+    );
+  }
+  if (plan.t1Short) {
+    lines.push(
+      `BUDGET WARNING: ${n(plan.tierCalls)} tier reads is below the ${n(TIERS.T1.size)} products read daily. ` +
+        `T1 is never cut, so the list will hold only the highest-scoring of them.`,
     );
   }
   return lines.join("\n");
